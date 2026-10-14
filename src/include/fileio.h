@@ -21,7 +21,7 @@ public:
     void load(const std::string& fn, bool shuffle);
     const int size () const {return _uuids.size();};
     Read read(const int i);
-    std::vector<Read> readChunk(const int batch, int min_size);
+    std::vector<Read> readChunk(const int batch);
     void close() {
         if (_file.is_open()) {
             _file.close();

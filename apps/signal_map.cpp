@@ -58,6 +58,16 @@ void train() {
 
 
 int main(int argc, char* argv[]) {
+    train(argc, argv);
+    /*
+    char cmd[] = "viewbin";
+    char file[] = "/home/yuanjie/Projects/capmod_data/20260615_AR_cap_blaR.bin";
+    char mode[] = "show";
+    char count[] = "10";
+    char* test_argv[] = {
+        "ss", cmd, file, mode, count, nullptr
+    };
+    */
     const std::string command = argv[1];
     if (command == "viewbin") {
         return viewbin(argc - 1, argv + 1);

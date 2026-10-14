@@ -16,10 +16,11 @@ int train(int argc, char* argv[]) {
     int sampling_number = 1;
     int max_iter = 10;
     int nband = 50;
+    bool subgraph = true;
     std::string method = "et";
-    std::string input;
-    std::string model;
-    std::string output;
+    std::string input = "/home/yuanjie/Projects/capmod_data/20260615_AR_cap_blaR.bin";
+    std::string model = "/home/yuanjie/Projects/MapSignal/python/kmer.json";
+    std::string output = "/home/yuanjie/Projects/MapSignal/python/kmer_train.json";
     int i = 1;
     while (i < argc) {
         const std::string arg = argv[i];
@@ -56,7 +57,7 @@ int train(int argc, char* argv[]) {
     std::cout << "Active Threads: " << omp_get_num_threads() << std::endl;
     StepFitHMMGMM hmmmodel;
     hmmmodel.loadModel(model);
-    hmmmodel.train(input, batch_size, max_iter, sampling_number,  method.c_str(), nband);
+    hmmmodel.train(input, batch_size, max_iter, sampling_number,  method.c_str(), nband, subgraph);
     hmmmodel.saveModel(output);
     now = std::chrono::system_clock::now();
     now_c = std::chrono::system_clock::to_time_t(now);

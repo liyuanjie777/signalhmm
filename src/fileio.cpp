@@ -57,6 +57,7 @@ void ReadsFile::load(const std::string& fn, bool shuffle)
 {
     close();
     _filename = fn;
+
     _file.open(_filename, std::ios::binary | std::ios::in);
     if (!_file.is_open()) {
         throw std::runtime_error("Cannot open file: " + _filename);
@@ -186,16 +187,13 @@ void ReadsFile::save(const std::string& fn, const std::vector<Read>& read_datas)
     return;
 }
 
-std::vector<Read> ReadsFile::readChunk(const int batch, int min_size) {
+std::vector<Read> ReadsFile::readChunk(const int batch) {
     std::vector<Read> res;
     for (int i = 0; i < batch; ++i) {
         if (_cur_id >= _uuids.size()) {
             break;
         }
         Read read_data = read(_cur_id);
-        if (read_data.data.size() < min_size) {
-            continue;
-        }
         res.push_back(read_data);
         ++_cur_id;
     }
