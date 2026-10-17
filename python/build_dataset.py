@@ -39,9 +39,11 @@ def extract_data_with_gold_path(fn_bams, fn_pod5s, fn_out, min_length):
                 read_data = Read(read.query_name, read.reference_name, signal.tolist(), mv.tolist())
                 file_out.append(read_data)
                 count += 1
+                if count >= 200000:
+                    break
         print(f"write {count} read from {fn_bam}")
 
-fn_bams = ["/home/yuanjie/Projects/4sU_nanopore/raw_data/mix1_sup.bam"]
+fn_bams = ["/home/yuanjie/Projects/4sU_nanopore/utp_hiPSC-CM_ivt.bam"]
 fn_pod5s = ["/home/yuanjie/Projects/rawencode"]
 fn_out = "./test.bin"
 extract_data_with_gold_path(fn_bams, fn_pod5s, fn_out, 1000)
