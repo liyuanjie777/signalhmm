@@ -293,39 +293,3 @@ inline std::vector<int> aggregate_segments(const std::vector<int>& mv, const int
     return result;
 }
 
-inline std::vector<std::vector<int>> compute_adj_list(const std::vector<std::vector<int>>& split_state, const std::vector<int>& mv, const int band_width) {
-    const int data_length = mv.size();
-    std::vector<std::vector<int>> expand_seq;
-    int id = 0;
-    for (int i = 0; i < data_length; ++i) {
-        if (i != 0 && mv[i] == mv[i - 1]) {
-            continue;
-        }
-        expand_seq.push_back({});
-        for (int val: split_state[mv[i]]) {
-            expand_seq.back().push_back(id);
-            id += 1;
-        }
-    }
-    const int sequence_length = expand_seq.size();
-    std::vector<std::vector<int>> adj_list(data_length);
-    const int adj_list_width = (band_width + 1) * expand_seq[0].size();
-    for (int i = 0; i < data_length; ++i) {
-        adj_list[i].reserve(adj_list_width);
-    }
-    int j = 0;
-    for (int i = 0; i < data_length; ++i) {
-        if (i > 0 && mv[i] != mv[i - 1]) {
-            j += 1;
-        }
-        const int start = std::clamp(j - (band_width / 2), 0, sequence_length - 1);
-        const int end = std::clamp(j + (band_width / 2), 0, sequence_length - 1);
-        for (int k = start; k <= end; ++k) {
-            for (int val: expand_seq[k]) {
-                adj_list[i].push_back(val);
-            }
-        }
-        std::sort(adj_list[i].begin(), adj_list[i].end());
-    }
-    return adj_list;
-}

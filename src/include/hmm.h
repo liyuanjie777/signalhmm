@@ -1,25 +1,24 @@
 #pragma once
+#include "hmmmodel.h"
 #include "model.h"
-#include "variable.h"
 #include "sparsetransition.h"
+#include "variable.h"
 
 class HMM {
 public:
-    HMM(const std::vector<EmissionModel*>& emit, SparseTransition* transit, std::vector<Real>& prob_pi);
-    void EM_step(const std::vector<std::vector<Real>>& datas, const int data_dim, const char* method, const std::vector<std::vector<std::vector<int>>>& adj_lists);
-    void EM_step_ref(const std::vector<std::vector<Real>>& datas, const std::vector<std::vector<int>>& refs, const int data_dim, const char* method, const std::vector<std::vector<std::vector<int>>>& adj_lists);
-    void infer(const std::vector<std::vector<Real>>& datas, std::vector<std::vector<int>>& labels, const int data_dim, const int beam_width) const;
-    Real update(const char* method);
+    HMM() = default;
+    explicit HMM(HMMModel & hmm_model) {
+        _hmm_model = &hmm_model;
+    };
+    HMM & operator=(const HMM &) = default;
+    void EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector<Real>>& datas, const int data_dim, const HMMMethod& method, const std::vector<AdjList<int>>& adj_lists);
+    void infer(const std::vector<std::vector<Real>>& datas, const int data_dim, std::vector<std::vector<int>>& labels, const int beam_width);
+    Real update(const HMMMethod& method);
 
 private:
-    Real viterbi(const Real* data, int* label, const int n, const int m, const int beam_width) const;
+    Real viterbi(const Real* data, int* label, const int n, const int m, const int beam_width);
     int iter_ = 0;
     float residual_ = 0;
     // external variables
-    std::vector<EmissionModel*> emit_;
-    SparseTransition* transit_;
-    std::vector<Real>& pi_;
-    // cache, temporary, or internal variables
-    std::vector<Real> pi_cache_;
-    std::vector<std::vector<int>> shared_emit_;
+    HMMModel* _hmm_model = nullptr;
 };

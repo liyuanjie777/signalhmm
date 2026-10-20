@@ -11,7 +11,7 @@ public:
     SparseTransition(SparseTransition&&) noexcept = default;
     SparseTransition& operator=(SparseTransition&&) noexcept = default;
 
-    void save(int* x, int* y, Real* val);
+    void save(int* x, int* y, Real* val) const;
     void fill(const int* x, const int* y, const Real* val, const int num, const int dim);
 
     Real transition(const int i, const int j) const;
@@ -21,11 +21,11 @@ public:
     void mulVM(const SparseVectorView& idata, Real* odata) const;
     int num_states() const { return dim_; };
     int num_values() const { return num_; };
-    void epsilon_E_step(const SparseVectorView& alpha, const SparseVectorView& beta, Real* odata) const;
-    void epsilon_M_step(const Real* idata, const int n);
+    void expectation(const SparseVectorView& alpha, const SparseVectorView& beta, Real* odata) const;
+    void accumulate(const Real* idata, const int n);
     void update();
-    void ref(const std::vector<int> &ref, SparseTransition& out) const;
-    void merge(const SparseTransition& other);
+    void ref(const AdjList<int> &ref, const std::vector<int>& parent_id, SparseTransition& out, std::vector<int>& parent_edge) const;
+    void accumulate_ref(const SparseTransition* other, const std::vector<int>& parent_edge);
 
 private:
     void normalize();
@@ -39,5 +39,23 @@ private:
     int dim_;
     int num_;
     std::vector<Real> cache_;
-    std::vector<int> parent_edge;
+};
+
+class InitialState {
+    public:
+    InitialState() = default;
+    explicit InitialState(const std::vector<Real>& x): prob(x), cache_(x) {
+        std::fill(cache_.begin(), cache_.end(), NEGINF);
+    }
+    void accumulate(const SparseVectorView& vec);
+    void accumulate_ref(const InitialState* other, const std::vector<int>& parent_edge);
+    void update() {
+        prob = cache_;
+        std::fill(cache_.begin(), cache_.end(), NEGINF);
+    };
+    ~InitialState() = default;
+    std::vector<Real> prob;
+private:
+    std::vector<Real> cache_;
+
 };

@@ -7,15 +7,8 @@
 #include "sparsematrix.h"
 #include <stdexcept>
 
-MixMatrix::MixMatrix(const int row, const int col, const Real init_val) : _row(row), _col(col), _num(static_cast<size_t>(row) * static_cast<size_t>(col)),
-_sparse(false), _val(_num, init_val), _indices_dense(col) {
-    for (int i = 0; i < col; ++i) {
-        _indices_dense[i] = i;
-    }
-}
-
 MixMatrix::MixMatrix(const int* x, const int* y, const int num, const int row, const int col, const Real init_val) :
-    _row(row), _col(col), _num(num), _sparse(true),
+    _row(row), _col(col), _num(num),
     _val(num, init_val), _indices_csr(num, 0), _ptr_csr(row + 1, 0) {
     std::vector<int> idx(num);
     std::vector<int> x_sort(num);
@@ -39,9 +32,8 @@ MixMatrix::MixMatrix(const int* x, const int* y, const int num, const int row, c
     }
 }
 
-MixMatrix::MixMatrix(const MixMatrix& other): _row(other._row), _col(other._col), _num(other._num), _sparse(other._sparse) {
+MixMatrix::MixMatrix(const MixMatrix& other): _row(other._row), _col(other._col), _num(other._num) {
     _val = other._val;
-    _indices_dense = other._indices_dense;
     _indices_csr = other._indices_csr;
     _ptr_csr = other._ptr_csr;
 }
@@ -52,17 +44,9 @@ SparseVectorView  MixMatrix::get_row(const int i) {
     }
     int length = 0;
     SparseVectorView result;
-    if (_sparse) {
-        result.data = &_val[_ptr_csr[i]];
-        result.indices = &_indices_csr[_ptr_csr[i]];
-        result.size = _ptr_csr[i + 1] - _ptr_csr[i];
-    }
-    else {
-        const size_t offset = static_cast<size_t>(i) * static_cast<size_t>(_col);
-        result.data = &_val[offset];
-        result.indices = _indices_dense.data();
-        result.size = _col;
-    }
+    result.data = &_val[_ptr_csr[i]];
+    result.indices = &_indices_csr[_ptr_csr[i]];
+    result.size = _ptr_csr[i + 1] - _ptr_csr[i];
     return result;
 }
 
@@ -74,19 +58,20 @@ void MixMatrix::set_values(const MixMatrix& src) {
 }
 
 void MixMatrix::transpose() {
-    int n = _row;
-    int m = _col;
+    const int n = _row;
+    const int m = _col;
     const int nnz = _ptr_csr[n];
-    if (_transpose) {
-        n = _col;
-        m = _row;
-    }
+
     std::vector<int> new_row_ptr(m + 1, 0);
     std::vector<int> new_col_idx(nnz);
     std::vector<Real> new_values(nnz);
-    for (int i = 0; i < nnz; ++i) new_row_ptr[_indices_csr[i] + 1]++;
+    for (int i = 0; i < nnz; ++i) {
+        new_row_ptr[_indices_csr[i] + 1]++;
+    }
 
-    for (int i = 0; i < m; ++i) new_row_ptr[i + 1] += new_row_ptr[i];
+    for (int i = 0; i < m; ++i) {
+        new_row_ptr[i + 1] += new_row_ptr[i];
+    }
 
     std::vector<int> current_pos = new_row_ptr;
     for (int i = 0; i < n; ++i) {
@@ -101,5 +86,5 @@ void MixMatrix::transpose() {
     _ptr_csr = std::move(new_row_ptr);
     _indices_csr = std::move(new_col_idx);
     _val = std::move(new_values);
-    _transpose = !_transpose;
+    std::swap(_row, _col);
 }

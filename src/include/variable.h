@@ -9,6 +9,9 @@ class SparseVectorView;
 using Real = double;
 constexpr double PI = 3.14159265358979323846;
 constexpr double MINVAL = 1e-12;
+constexpr Real NEGINF = -std::numeric_limits<Real>::infinity();
+template <typename T>
+using AdjList = std::vector<std::vector<T>>;
 
 class SparseVectorView {
 public:

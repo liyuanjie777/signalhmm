@@ -16,7 +16,7 @@ def create_chain(seq, nkmer = 9, nexpand: list | int = 3, max_skip = 1, out_name
     for i in range(seq_len):
         kmer = seq[i : i + nkmer]
         for expand in range(nexpand[i]):
-            G.add_node(id + expand, kmer = kmer, parent_id = i)
+            G.add_node(id + expand, kmer = kmer, group_id = i)
         id += nexpand[i]
 
     i = 0
@@ -59,7 +59,7 @@ def create_kmer(nkmer = 5, nexpand = 3, out_name = "./kmer.json"):
         kmer = "".join(bases)
         start = parent_id * nexpand
         for expand_id in range(nexpand):
-            G.add_node(start + expand_id, kmer = kmer, parent_id = parent_id)
+            G.add_node(start + expand_id, kmer = kmer, group_id = parent_id)
 
         emission_dict[kmer] = {"dim": 1, "peak": 1, "params": []}
 
@@ -93,74 +93,59 @@ def create_kmer(nkmer = 5, nexpand = 3, out_name = "./kmer.json"):
     )
     return G
 
-def create_multichain(seq, nkmer = 7, nexpand: list | int = 3, max_skip = 1, labels = ["cap0", "cap1", "cap2"], out_name = "./multichain.json"):
+
+def create_kmer(nkmer = 9, out_name="./kmer_4su.json"):
+    if not isinstance(nkmer, int) or nkmer < 1:
+        raise ValueError("nkmer must be a positive integer")
+
+    original_alphabet = "ACGT"
+    extended_alphabet = "ACGTS"  # S = 4sU
+
     G = nx.DiGraph()
-    id = 0
-    seq_len = len(seq) - nkmer + 1
-    label_len = len(labels)
-    if not isinstance(nexpand, list):
-        nexpand = [nexpand] * seq_len
-    if len(nexpand) < seq_len:
-        nexpand.extend(nexpand[-1] * (seq_len - len(nexpand)))
-    for i in range(seq_len):
-        kmer = seq[i : i + nkmer]
-        if "R" in kmer:
-            for l in range(label_len):
-                for expand in range(nexpand[i]):
-                    G.add_node(id + expand, kmer = kmer, seq_id = i, label = labels[l])
-                id += nexpand[i]
+    kmer_to_id = {}
+    emission_dict = {}
+    base_id = {b: i for i, b in enumerate(original_alphabet)}
+    def get_group_id(kmer):
+        group_id = 0
+        for b in kmer:
+            group_id = group_id * 4 + base_id["T" if b == "S" else b]
+        return group_id
+    def add_kmer(kmer):
+        node_id = len(kmer_to_id)
+        kmer_to_id[kmer] = node_id
+        G.add_node(node_id, kmer = kmer, group_id = get_group_id(kmer))
+        emission_dict[kmer] = {"dim": 1, "peak": 1, "params": []}
 
-        else:
-            for expand in range(nexpand[i]):
-                G.add_node(id + expand, kmer = kmer, seq_id = i, label = "*")
-            id += nexpand[i]
+    for bases in product(original_alphabet, repeat = nkmer):
+        add_kmer("".join(bases))
+    for bases in product(extended_alphabet, repeat = nkmer):
+        if "S" in bases:
+            add_kmer("".join(bases))
 
-    nlabel = []
-    for i in range(seq_len):
-        kmer = seq[i : i + nkmer]
-        if "R" in kmer:
-            nlabel.append(label_len)
-        else:
-            nlabel.append(1)
-
-    i = 0
-    for _i in range(seq_len):
-        kmer = seq[_i : _i + nkmer]
-        expand = nexpand[_i]
-        for l in range(nlabel[_i]):
-            for _j in range(expand):
-                j = _j + l * expand
-                G.add_edge(i + j, i + j, prob = 1.0)
-                if _j < expand - 1:
-                    G.add_edge(i + j, i + j + 1, prob = 0.1)
-            i_next = i
-            i_cur = i + expand - 1 + l * expand
-            for skip in range(max_skip):
-                if _i + skip + 1 >= seq_len:
-                    break
-                i_next += nexpand[_i + skip] * nlabel[_i + skip]
-                if (nlabel[_i + skip + 1] == nlabel[_i]):
-                    G.add_edge(i_cur, i_next + l * nexpand[_i + skip + 1], prob = 0.1)
-                else:
-                    G.add_edge(i_cur, i_next, prob = 0.1)
-
-        i += expand * nlabel[_i]
+    for kmer, node_id in kmer_to_id.items():
+        G.add_edge(node_id, node_id, prob=1.0)
+        for b in extended_alphabet:
+            next_kmer = kmer[1:] + b
+            next_id = kmer_to_id[next_kmer]
+            if G.has_edge(node_id, next_id):
+                G[node_id][next_id]["prob"] += 0.1
+            else:
+                G.add_edge(node_id, next_id, prob=0.1)
 
     data = json_graph.node_link_data(G)
-    emission_dict = {}
-    for node in G.nodes(data=True):
-        kmer = node[1].get("kmer")
-        label = node[1].get("label")
-        composite_key = f"{kmer}_{label}"
-        if composite_key not in emission_dict:
-            emission_dict[composite_key] = {"dim": 1, "peak": 1, "params": []}
     data["emission"] = emission_dict
 
     with open(out_name, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
-    print(f"saved json: {out_name}")
-    return
+        json.dump(data, f, ensure_ascii=False)
 
+    print(
+        f"saved json: {out_name}, "
+        f"original_nodes={4 ** nkmer}, "
+        f"new_nodes={5 ** nkmer - 4 ** nkmer}, "
+        f"total_nodes={G.number_of_nodes()}, "
+        f"edges={G.number_of_edges()}"
+    )
+    return G
 
 def read_json_model(fn_json = "./multichain_train.json"):
     import numpy as np

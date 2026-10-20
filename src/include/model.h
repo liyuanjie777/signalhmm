@@ -13,5 +13,7 @@ public:
     virtual void setValues(const Real* values, int n) = 0;
     virtual std::vector<Real> save() = 0;
 };
+using EmissionList = std::vector<EmissionModel*>;
+
 
 
