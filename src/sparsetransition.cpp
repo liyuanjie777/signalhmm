@@ -11,7 +11,7 @@ Real SparseTransition::transition(const int i, const int j) const
 {
     int start = ptr_csr[i];
     int end = ptr_csr[i + 1];
-    Real res = 0;
+    Real res = NEGINF;
     for (int col = start; col < end; ++col)
     {
         if (indices_csr[col] == j)
@@ -132,11 +132,22 @@ void SparseTransition::normalize()
 }
 
 void SparseTransition::update() {
-    for (size_t i = 0; i < num_; ++i) {
-        val_csr[i] = cache_[i];
+    for (int i = 0; i < dim_; ++i) {
+        const int begin = ptr_csr[i];
+        const int end = ptr_csr[i + 1];
+        bool observed = false;
+        for (int e = begin; e < end; ++e) {
+            observed |= std::isfinite(cache_[e]);
+        }
+        if (!observed) {
+            continue;
+        }
+        for (int e = begin; e < end; ++e) {
+            val_csr[e] = cache_[e];
+        }
     }
     normalize();
-    cache_.assign(num_, -std::numeric_limits<Real>::infinity());
+    std::fill(cache_.begin(), cache_.end(), NEGINF);
 }
 
 void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& parent_id, SparseTransition& out, std::vector<int>& parent_edge) const {
@@ -150,6 +161,7 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
     out.indices_csr.reserve(nnz);
     out.val_csr.reserve(nnz);
     out.ptr_csr.resize(dim + 1);
+    parent_edge.clear();
 
     auto find_edge = [&](int src, int dst) -> int {
         const auto first = indices_csr.begin() + ptr_csr[src];
@@ -167,15 +179,16 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
         }
         out.indices_csr.push_back(target_pos);
         out.val_csr.push_back(val_csr[core_edge]);
+        parent_edge.push_back(core_edge);
     };
     for (int i = 0; i < dim; ++i) {
         out.ptr_csr[i] = static_cast<int>(out.val_csr.size());
         for (int j = 0; j < ref[i].size(); ++j) {
-            append_edge(i, find_edge(parent_id[ref[i][j]], parent_id[ref[i][j]]));
+            append_edge(ref[i][j], find_edge(parent_id[i], parent_id[ref[i][j]]));
         }
     }
     out.dim_ = dim;
-    out.num_ = nnz;
+    out.num_ = parent_edge.size();
     out.ptr_csr[dim] = out.num_;
     out.ptr_csc.assign(dim + 1, 0);
     for (int target : out.indices_csr) {

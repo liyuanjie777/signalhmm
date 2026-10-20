@@ -76,6 +76,8 @@ template <typename T> T logdiff(const T& x, const T& x2)
 }
 
 template <typename T> T log_normalize(T* x, int n) {
+    if (n == 0)
+        throw std::invalid_argument("wrong data length ");
     T max_x = x[0];
     for(int i = 1;i < n;i++) {
         if(x[i] > max_x)

@@ -125,7 +125,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
         MixMatrix emit_prob(gamma);
         alpha_pre = gamma.get_row(0);
         for (int j = 0; j < alpha_pre.size; ++j) {
-            alpha_pre.data[j] = initial_state.prob[alpha_pre.indices[j]];
+            alpha_pre.data[j] += initial_state.prob[alpha_pre.indices[j]];
         }
         coeff[0] = log_normalize(alpha_pre.data, alpha_pre.size);
         for (int t = 1; t < data_size; ++t) {
@@ -218,6 +218,9 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
             for (const auto& entry : unique_value[k]) {
                 const int frame_offset = frame_offsets[entry.first];
                 SparseVectorView vec = gammas[entry.first].get_row(entry.second);
+                if (vec.size == 0) {
+                    continue;
+                }
                 for (int t = 0; t < vec.size; ++t) {
                     const int frame = frame_offset + vec.indices[t];
                     weights[frame] = logsumexp2x(weights[frame], vec.data[t]);
@@ -235,6 +238,9 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
         }
     }
     residual_ += total_residual;
+    if (!std::isfinite(residual_)) {
+        throw std::runtime_error("HMM: non-finite likelihood");
+    }
 }
 
 Real HMM::viterbi(const Real* data, int* label, const int n, const int m, const int beam_width) {

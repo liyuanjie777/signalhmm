@@ -20,7 +20,7 @@ public:
     void infer(const std::string& fn_data, const int batch, const int max_band, const std::string& fn_out);
 
 private:
-    HMMModel generateRefGraph(const std::vector<int>& mv);
+    HMMModel generateRefGraph(const std::vector<int>& mv, const bool start_fix);
     AdjList<int> generateRefBand(const std::vector<int>& mv, const int max_band, const HMMMethod& method);
     int _state_number;
     int _data_dim;

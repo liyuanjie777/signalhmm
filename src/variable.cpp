@@ -15,7 +15,7 @@ SparseVectorView::SparseVectorView(const SparseVector& other): data(other.data),
 }
 
 SparseVectorView& SparseVectorView::operator=(const SparseVector& other) {
-    if (size == 0) {
+    if (other.size == 0) {
         data = nullptr;
         indices = nullptr;
     }

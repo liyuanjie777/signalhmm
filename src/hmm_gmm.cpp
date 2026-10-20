@@ -39,8 +39,9 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     for (auto& [key, val] : data["emission"].items()) {
         const int peak = val["peak"];
         _data_dim = val["dim"];
+        const bool frozen = val["frozen"];
         std::vector<Real> params = val["params"];
-        GaussianMixModel* em = new GaussianMixModel(peak, _data_dim);
+        GaussianMixModel* em = new GaussianMixModel(peak, _data_dim, frozen);
         if (params.size() > 0) {
             em->setValues(params.data(), params.size());
         }
@@ -157,7 +158,7 @@ void StepFitHMMGMM::train(
                 std::vector<int> mv = tags[i].mv;
                 mvs.push_back(mv);
                 if (method.sub_graph) {
-                    refs.emplace_back(this->generateRefGraph(mv));
+                    refs.emplace_back(this->generateRefGraph(mv, method.start_fix));
                 }
                 adj_lists.push_back(generateRefBand(mv, max_band, method));
                 count++;
@@ -179,10 +180,10 @@ void StepFitHMMGMM::infer(
     const int batch,
     const int max_band,
     const std::string& fn_out) {
-    std::vector<int> id2parent_id(_state_number, -1);
+    std::vector<int> id2group_id(_state_number, -1);
     for (int i = 0; i < _group_state.size(); ++i) {
         for (int j = 0; j < _group_state[i].size(); ++j) {
-            id2parent_id[j] = _group_state[i][j];
+            id2group_id[_group_state[i][j]] = i;
         }
     }
     std::fstream ofile(fn_out, std::ios::binary | std::ios::trunc | std::ios::out);
@@ -203,7 +204,7 @@ void StepFitHMMGMM::infer(
         _hmm_solver.infer(datas, _data_dim, mvs, max_band);
         for (int i = 0; i < mvs.size(); ++i) {
             for (int j = 0; j < mvs[i].size(); ++j) {
-                mvs[i][j] = id2parent_id[mvs[i][j]];
+                mvs[i][j] = id2group_id[mvs[i][j]];
             }
             tags[i].mv = mvs[i];
         }
@@ -213,7 +214,7 @@ void StepFitHMMGMM::infer(
     }
 }
 
-HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv) {
+HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv, const bool start_fix) {
     HMMModel subgraph;
     // compute group id, or sequence id list
     std::vector<std::vector<int>> group_local_ids;
@@ -236,16 +237,32 @@ HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv) {
         for (auto& j: group_local_ids[i]) {
             adj_lists.push_back({j});
             if (j + 1 < total_node) {
-                adj_lists.push_back({j + 1});
+                adj_lists.back().push_back(j + 1);
             }
             if (i < group_local_ids.size() - 1) {
                 for (auto& k: group_local_ids[i + 1]) {
                     adj_lists.back().push_back(k);
                 }
             }
+            std::sort(adj_lists.back().begin(), adj_lists.back().end());
+            adj_lists.back().erase(std::unique(adj_lists.back().begin(), adj_lists.back().end()), adj_lists.back().end());
         }
     }
     _hmm_model.transition.ref(adj_lists, subgraph.parent_id, subgraph.transition, subgraph.parent_edge);
+    auto init_state = std::vector<Real>(total_node, NEGINF);
+    if (start_fix) {
+        const auto& starts = group_local_ids.front();
+        const Real log_p = -std::log(static_cast<Real>(starts.size()));
+        for (int state : starts) {
+            init_state[state] = log_p;
+        }
+    } else {
+        std::fill(init_state.begin(), init_state.end(), -std::log(static_cast<Real>(total_node)));
+        for (int i = 0; i < init_state.size(); ++i) {
+            init_state[i] = _hmm_model.initials.prob[subgraph.parent_id[i]];
+        }
+    }
+    subgraph.initials = InitialState(init_state);
     return subgraph;
 }
 
@@ -295,6 +312,7 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
             }
         }
         std::sort(adj_list[i].begin(), adj_list[i].end());
+        adj_list[i].erase(std::unique(adj_list[i].begin(), adj_list[i].end()), adj_list[i].end());
     }
     return adj_list;
 }

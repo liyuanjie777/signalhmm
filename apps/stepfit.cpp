@@ -12,15 +12,15 @@
 #include "stepfit.h"
 
 int train(int argc, char* argv[]) {
-    int batch_size = 1;
+    int batch_size = 20;
     int sampling_number = 1;
-    int max_iter = 10;
-    int nband = 50;
+    int max_iter = 30;
+    int nband = 20;
     bool subgraph = true;
     std::string method = "et";
     std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.bin";
-    std::string model = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.json";
-    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.train.json";
+    std::string model = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.json";
+    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.train.json";
     int i = 1;
     while (i < argc) {
         const std::string arg = argv[i];

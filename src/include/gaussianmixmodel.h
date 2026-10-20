@@ -4,7 +4,7 @@
 class GaussianMixModel : public EmissionModel
 {
 public:
-    GaussianMixModel(const int n_components, const int dim);
+    GaussianMixModel(const int n_components, const int dim, const bool frozen);
     ~GaussianMixModel() override{};
 
     void emission(const Real* obs, Real* probs, const int num) const override;
@@ -25,6 +25,7 @@ private:
     std::vector<Real> log_weights_;
     int n_components_;
     int dim_;
+    bool frozen_;
 
     std::vector<Real> sum_k_gamma_;
     std::vector<Real> sum_k_x_;

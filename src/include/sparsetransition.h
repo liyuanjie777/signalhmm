@@ -1,5 +1,6 @@
 #pragma once
 #include "model.h"
+#include "mymath.hpp"
 
 class SparseTransition
 {
@@ -45,11 +46,13 @@ class InitialState {
     public:
     InitialState() = default;
     explicit InitialState(const std::vector<Real>& x): prob(x), cache_(x) {
+        log_normalize(prob.data(), prob.size());
         std::fill(cache_.begin(), cache_.end(), NEGINF);
     }
     void accumulate(const SparseVectorView& vec);
     void accumulate_ref(const InitialState* other, const std::vector<int>& parent_edge);
     void update() {
+        log_normalize(cache_.data(), cache_.size());
         prob = cache_;
         std::fill(cache_.begin(), cache_.end(), NEGINF);
     };

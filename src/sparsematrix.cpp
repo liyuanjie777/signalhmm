@@ -42,11 +42,15 @@ SparseVectorView  MixMatrix::get_row(const int i) {
     if (i < 0 || i >= _row) {
         throw std::out_of_range("row index out of range");
     }
-    int length = 0;
     SparseVectorView result;
-    result.data = &_val[_ptr_csr[i]];
-    result.indices = &_indices_csr[_ptr_csr[i]];
-    result.size = _ptr_csr[i + 1] - _ptr_csr[i];
+    const int begin = _ptr_csr[i];
+    const int end = _ptr_csr[i + 1];
+    if (begin == end) {
+        return result;
+    }
+    result.data = &_val[begin];
+    result.indices = &_indices_csr[begin];
+    result.size = end - begin;
     return result;
 }
 

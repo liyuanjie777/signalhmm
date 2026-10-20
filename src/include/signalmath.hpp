@@ -20,7 +20,7 @@ inline Real min_variance(const Real* data, const int n, const int window) {
     for (int i = window; i < n; i++) {
         Real mu_old = mu;
         mu += (data[i] - data[i - window]) / static_cast<Real>(window);
-        sd += (data[i - window] - mu_old) * (data[i - window] - mu) + (data[i] - mu) * (data[i] - mu_old);
+        sd += (-data[i - window] + mu_old) * (data[i - window] - mu) + (data[i] - mu) * (data[i] - mu_old);
         if (sd < min_var) {
             min_var = sd;
         }
@@ -82,39 +82,6 @@ inline std::string index_to_kmer(const int* codes, int n, int kmer)
     return seq;
 }
 
-template <typename T> 
-void kmer_matrix(std::vector<int>& x, std::vector<int>& y, std::vector<T>& val, int kmer, T stay) {
-    const size_t nstate = (1ULL << (2 * kmer));
-    const size_t mask = nstate - 1;
-    for(size_t i = 0; i < nstate; ++i) {
-        x.push_back(static_cast<int>(i));
-        y.push_back(static_cast<int>(i));
-        val.push_back(stay);
-        for(int next_base = 0; next_base < 4; ++next_base) {
-            size_t next_state = ((i << 2) | next_base) & mask;
-            if (i == next_base) {
-                val.back() += (1.0 - stay) / 4.0;
-                continue;
-            }
-            x.push_back(static_cast<int>(i));
-            y.push_back(static_cast<int>(next_state));
-            val.push_back((1.0 - stay) / 4.0);
-        }
-    }
-    return;
-}
-
-template <typename T> 
-std::vector<T> kmer_current(const std::vector<T>& data, const std::vector<char>& mv) {
-    std::vector<T> res;
-    for (int i = 0; i < data.size(); ++i) {
-        if (mv[i] == 0) {
-            continue;
-        }
-        res.push_back(data[i]);
-    }
-    return res;
-}
 
 template <typename T>
 void coarse_align(const char* sequence, const int n, const int kmer, const int data_length, const int band_width, std::vector<int>& coo_x, std::vector<int>& coo_y) {
