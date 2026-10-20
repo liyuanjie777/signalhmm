@@ -9,7 +9,7 @@
 #include "sparsematrix.h"
 #include "signalmath.hpp"
 #include <unordered_set>
-#include "gaussianmixmodel.h"
+#include "gaussianmixmodel1d.h"
 #include "sparsetransition.h"
 
 namespace {
@@ -30,11 +30,11 @@ Real HMM::update(const HMMMethod& method) {
             }
         }
         if (method.shared_cov) {
-            std::vector<GaussianMixModel*> em_list;
+            std::vector<GaussianMixModel1D*> em_list;
             for (auto* model : unique_emit) {
-                em_list.push_back(dynamic_cast<GaussianMixModel*>(model));
+                em_list.push_back(dynamic_cast<GaussianMixModel1D*>(model));
             }
-            GaussianMixModel::update(em_list.data(), static_cast<int>(em_list.size()));
+            GaussianMixModel1D::update(em_list.data(), static_cast<int>(em_list.size()));
         } else {
             for (auto* model : unique_emit) {
                 model->update();
@@ -67,6 +67,8 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
     const int nbatch = datas.size();
     std::vector<std::vector<Real>> epsilons;
     std::vector<MixMatrix> gammas;
+    gammas.reserve(nbatch);
+    epsilons.reserve(nbatch);
     std::vector<SparseTransition*> transits(nbatch);
     std::vector<EmissionList*> emissions(nbatch);
     std::vector<InitialState*> initials(nbatch);
@@ -85,13 +87,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
         const int state = transits[t]->num_states();
         std::vector<int> coo_x;
         std::vector<int> coo_y;
-        for (int i = 0; i < adj_lists[t].size(); ++i) {
-            for (int pos : adj_lists[t][i]) {
-                coo_x.push_back(i);
-                coo_y.push_back(pos);
-            }
-        }
-        gammas.emplace_back(coo_x.data(), coo_y.data(), coo_x.size(), adj_lists[t].size(), state, NEGINF);
+        gammas.emplace_back(adj_lists[t], state, NEGINF);
         epsilons.emplace_back(coo_num, -std::numeric_limits<Real>::infinity());
     }
     Real total_residual = 0;

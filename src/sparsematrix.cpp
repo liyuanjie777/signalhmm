@@ -32,6 +32,21 @@ MixMatrix::MixMatrix(const int* x, const int* y, const int num, const int row, c
     }
 }
 
+MixMatrix::MixMatrix(const AdjList<int>& adj_list, const int col, const Real init_val):
+_row(static_cast<int>(adj_list.size())), _col(col), _num(0) {
+    _ptr_csr.resize(_row + 1);
+    _ptr_csr[0] = 0;
+    for (int i = 0; i < _row; ++i) {
+        _ptr_csr[i + 1] = _ptr_csr[i] + static_cast<int>(adj_list[i].size());
+    }
+    _num = _ptr_csr[_row];
+    _indices_csr.resize(_num);
+    _val.assign(_num, init_val);
+    for (int i = 0; i < _row; ++i) {
+        std::copy(adj_list[i].begin(), adj_list[i].end(), _indices_csr.begin() + _ptr_csr[i]);
+    }
+}
+
 MixMatrix::MixMatrix(const MixMatrix& other): _row(other._row), _col(other._col), _num(other._num) {
     _val = other._val;
     _indices_csr = other._indices_csr;

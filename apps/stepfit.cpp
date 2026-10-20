@@ -13,8 +13,8 @@
 
 int train(int argc, char* argv[]) {
     int batch_size = 20;
-    int sampling_number = 1;
-    int max_iter = 30;
+    int sampling_number = 20;
+    int max_iter = 20;
     int nband = 20;
     bool subgraph = true;
     std::string method = "et";

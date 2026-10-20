@@ -1,6 +1,6 @@
 #include "hmm_gmm.h"
 #include "fileio.h"
-#include "gaussianmixmodel.h"
+#include "gaussianmixmodel1d.h"
 #include "hmm.h"
 #include "model.h"
 #include "mymath.hpp"
@@ -41,7 +41,7 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
         _data_dim = val["dim"];
         const bool frozen = val["frozen"];
         std::vector<Real> params = val["params"];
-        GaussianMixModel* em = new GaussianMixModel(peak, _data_dim, frozen);
+        GaussianMixModel1D* em = new GaussianMixModel1D(peak, frozen);
         if (params.size() > 0) {
             em->setValues(params.data(), params.size());
         }
@@ -168,7 +168,8 @@ void StepFitHMMGMM::train(
             if (sampling > 0 && count >= sampling) {break;}
         }
         readsfile.reset();
-        const Real prob = _hmm_solver.update(method);
+        Real prob = _hmm_solver.update(method);
+        prob /= static_cast<Real>(count);
         resi = prob - prob_pre;
         prob_pre = prob;
         printf("Iter: %d, Prob: %.4f, Residual: %.6f\n", iter, prob, resi);
@@ -284,10 +285,12 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
     const int sequence_length = group_ids.size();
     AdjList<int> adj_list(data_length);
     int j = 0;
-    for (int i = 0; i < data_length; ++i) {
-        if (i > 0 && mv[i] != mv[i - 1]) {
-            j += 1;
+    for (int i = 0; i < data_length; ) {
+        int next = i + 1;
+        while (next < data_length && mv[next] == mv[i]) {
+            ++next;
         }
+
         int start, end;
         if (method.start_fix && j == 0) {
             start = j;
@@ -301,18 +304,30 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
             start = std::clamp(j - half_band, 0, sequence_length - 1);
             end = std::clamp(j + half_band, 0, sequence_length - 1);
         }
+
+        size_t count = 0;
         for (int k = start; k <= end; ++k) {
-            for (int val: group_ids[k]) {
-                if (method.sub_graph) {
-                    adj_list[i].push_back(val);
-                }
-                else {
-                    adj_list[i].push_back(parent[val]);
-                }
+            count += group_ids[k].size();
+        }
+        adj_list[i].reserve(count);
+        for (int k = start; k <= end; ++k) {
+            for (int val : group_ids[k]) {
+                adj_list[i].push_back(method.sub_graph ? val : parent[val]);
             }
         }
-        std::sort(adj_list[i].begin(), adj_list[i].end());
-        adj_list[i].erase(std::unique(adj_list[i].begin(), adj_list[i].end()), adj_list[i].end());
+
+        if (!method.sub_graph) {
+            std::sort(adj_list[i].begin(), adj_list[i].end());
+            adj_list[i].erase(std::unique(adj_list[i].begin(), adj_list[i].end()), adj_list[i].end());
+        }
+
+        // Reuse the computed candidates for the rest of this segment.
+        for (int t = i + 1; t < next; ++t) {
+            adj_list[t] = adj_list[i];
+        }
+
+        i = next;
+        ++j;
     }
     return adj_list;
 }

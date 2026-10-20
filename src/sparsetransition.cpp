@@ -77,8 +77,8 @@ void SparseTransition::mulVM(const SparseVectorView& idata, Real* odata) const {
 }
 
 void SparseTransition::accumulate(const Real* idata, const int n) {
+    std::vector<Real> tmp(n);
     for (size_t i = 0; i < num_; ++i) {
-        std::vector<Real> tmp(n);
         for (size_t j = 0; j < n; ++j) {
             tmp[j] = idata[j * num_ + i];
         }
@@ -86,32 +86,41 @@ void SparseTransition::accumulate(const Real* idata, const int n) {
     }
 }
 
-void SparseTransition::expectation(const SparseVectorView& alpha, const SparseVectorView& beta, Real* odata) const
-{
+void SparseTransition::expectation(const SparseVectorView& alpha, const SparseVectorView& beta, Real* odata) const {
     thread_local std::vector<Real> tmp;
-    tmp.resize(num_);
-    std::fill_n(tmp.begin(), tmp.size(), -std::numeric_limits<Real>::infinity());
-    for (int i = 0;i < alpha.size; ++i) {
+    thread_local std::vector<int> tmp_indices;
+    tmp.clear();
+    tmp_indices.clear();
+
+    for (int i = 0; i < alpha.size; ++i) {
         const int i_dense = alpha.indices[i];
         const int start = ptr_csr[i_dense];
         const int end = ptr_csr[i_dense + 1];
         int pointer = start;
         for (int j = 0; j < beta.size; ++j) {
             const int j_dense = beta.indices[j];
-            while ((pointer < end) && (indices_csr[pointer] < j_dense)) {
+            while (pointer < end && indices_csr[pointer] < j_dense) {
                 pointer++;
             }
             if (pointer >= end) {
                 break;
             }
             if (indices_csr[pointer] == j_dense) {
-                tmp[pointer] = val_csr[pointer] + alpha.data[i] + beta.data[j];
+                const Real value = val_csr[pointer] + alpha.data[i] + beta.data[j];
+                if (value != NEGINF) {
+                    tmp.push_back(value);
+                    tmp_indices.push_back(pointer);
+                }
             }
         }
     }
-    log_normalize(tmp.data(), tmp.size());
-    for (int i = 0; i < num_; ++i) {
-        odata[i] = logsumexp2x(odata[i], tmp[i]);
+    if (tmp.empty()) {
+        return;
+    }
+    log_normalize(tmp.data(), static_cast<int>(tmp.size()));
+    for (size_t i = 0; i < tmp.size(); ++i) {
+        const int pointer = tmp_indices[i];
+        odata[pointer] = logsumexp2x(odata[pointer], tmp[i]);
     }
 }
 

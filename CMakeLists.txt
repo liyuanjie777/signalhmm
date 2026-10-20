@@ -12,6 +12,7 @@ add_executable(signalhmm
     src/variable.cpp
     src/hmm_gmm.cpp
     src/gaussianmixmodel.cpp
+        src/gaussianmixmodel1d.cpp
     src/include/sparsematrix.h
     src/sparsematrix.cpp
     src/include/pelt.hpp

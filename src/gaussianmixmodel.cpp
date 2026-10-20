@@ -141,6 +141,7 @@ void GaussianMixModel::update() {
     }
     const int D = dim_;
     const int K = n_components_;
+    const int DD = D * D;
     double total_gamma_sum = 0.0;
     for (int k = 0; k < K; ++k) {
         total_gamma_sum += sum_k_gamma_[k];
@@ -149,40 +150,34 @@ void GaussianMixModel::update() {
         reset();
         return;
     }
-    std::vector<Real> mu_new(D);
-    std::vector<Real> cov_new(D * D);
-    std::vector<Real> L_new(D * D);
+
+    std::vector<Real> cov_new(DD);
+    std::vector<Real> L_new(DD);
     for (int k = 0; k < K; ++k) {
         Real gamma_k = sum_k_gamma_[k];
         log_weights_[k] = (gamma_k > 0.0) ? std::log(gamma_k) - std::log(total_gamma_sum) : NEGINF;
-        if (gamma_k > 0) {
-            cov_new.assign(D * D, 0.0);
-            L_new.assign(D * D, 0.0);
-            const Real inv_gamma_k = 1.0 / gamma_k;
-            for (int d = 0; d < D; ++d) {
-                mu_new[d] = sum_k_x_[k * D + d] * inv_gamma_k;
+        if (gamma_k <= 0.0) {
+            continue;
+        }
+        const Real inv_gamma = 1.0 / gamma_k;
+        Real* mean = means_.data() + k * D;
+        const Real* sum_x = sum_k_x_.data() + k * D;
+        const Real* sum_xx = sum_k_xx_.data() + k * D * D;
+
+        for (int d = 0; d < D; ++d) {
+            mean[d] = sum_x[d] * inv_gamma;
+        }
+        for (int r = 0; r < D; ++r) {
+            for (int c = 0; c < D; ++c) {
+                const Real second_moment = 0.5 * (sum_xx[r * D + c] * inv_gamma) + 0.5 * (sum_xx[c * D + r] * inv_gamma);
+                cov_new[r * D + c] = second_moment - mean[r] * mean[c];
             }
-            const Real* xx_ptr = sum_k_xx_.data() + k * (D * D);
-            for (int r = 0; r < D; ++r) {
-                for (int c = 0; c < D; ++c) {
-                    const Real E_xx = xx_ptr[r * D + c] * inv_gamma_k;
-                    cov_new[r * D + c] = E_xx - mu_new[r] * mu_new[c];
-                }
-            }
-            if (computeCholesky(cov_new.data(), L_new.data(), D)) {
-                Real* chol_ptr = chol_cov_.data() + k * (D * D);
-                Real* cov_ptr = vars_.data() + k * (D * D);
-                Real* mean_ptr = means_.data() + k * D;
-                for (int i = 0; i < D; ++i) {
-                    mean_ptr[i] = mu_new[i];
-                }
-                for (int idx = 0; idx < D * D; ++idx) {
-                    cov_ptr[idx] = cov_new[idx];
-                    chol_ptr[idx] = L_new[idx];
-                }
-                const Real weight_prob = gamma_k / total_gamma_sum;
-                log_weights_[k] = std::log(weight_prob);
-            }
+            cov_new[r * D + r] += MINVAL;
+        }
+
+        if (computeCholesky(cov_new.data(), L_new.data(), D)) {
+            std::copy_n(cov_new.data(), DD, vars_.data() + k * DD);
+            std::copy_n(L_new.data(), DD, chol_cov_.data() + k * DD);
         }
     }
     reset();
@@ -276,8 +271,11 @@ void GaussianMixModel::accumulate(const Real* x_ptr, const Real* gamma, const in
     thread_local std::vector<Real> scores;
     scores.resize(K);
     for (int i = 0; i < num; ++i) {
-        const Real* x_i = x_ptr + i * D;
         const Real g_i = gamma[i];
+        if (g_i == NEGINF) {
+            continue;
+        }
+        const Real* x_i = x_ptr + i * D;
         this->loglikelihood(x_i, scores.data());
         log_normalize(scores.data(), scores.size());
         for (int k = 0; k < K; ++k) {
