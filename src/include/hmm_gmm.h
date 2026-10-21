@@ -17,7 +17,11 @@ public:
         const int sampling,
         const HMMMethod& method,
         const int max_band);
-    void infer(const std::string& fn_data, const int batch, const int max_band, const std::string& fn_out);
+    void infer(
+        const std::string& fn_data,
+        const int batch,
+        const int beam,
+        const std::string& fn_out);
 
 private:
     HMMModel generateRefGraph(const std::vector<int>& mv, const bool start_fix);

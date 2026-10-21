@@ -12,12 +12,14 @@ public:
     void setValues(const Real* values, int n) override;
     std::vector<Real> save() override;
     void reset();
+    Real coverage() override;
 
 private:
     void refresh();
     void loglikelihood(Real x, Real* probs) const;
     int n_components_;
     bool frozen_;
+    Real coverage_;
     std::vector<Real> means_, vars_, log_weights_;
     std::vector<Real> inv_std_, constants_;
     std::vector<Real> sum_k_gamma_, sum_k_x_, sum_k_xx_;

@@ -8,7 +8,7 @@
 #include <unordered_set>
 
 GaussianMixModel1D::GaussianMixModel1D(int n_components, bool frozen)
-    : n_components_(n_components), frozen_(frozen) {
+    : n_components_(n_components), frozen_(frozen), coverage_(0.0) {
     if (n_components <= 0) {
         throw std::invalid_argument("GMM1D: component count must be positive");
     }
@@ -83,6 +83,7 @@ void GaussianMixModel1D::reset() {
 void GaussianMixModel1D::update() {
     if (frozen_) { reset(); return; }
     const Real total = std::accumulate(sum_k_gamma_.begin(), sum_k_gamma_.end(), Real(0));
+    coverage_ = total;
     if (total <= 1e-8) { reset(); return; }
     for (int k = 0; k < n_components_; ++k) {
         const Real count = sum_k_gamma_[k];
@@ -90,7 +91,6 @@ void GaussianMixModel1D::update() {
         if (count <= 0.0) continue;
         means_[k] = sum_k_x_[k] / count;
         const Real var = sum_k_xx_[k] / count - means_[k] * means_[k] + MINVAL;
-        // Same fallback as the existing scalar Cholesky update.
         if (std::isfinite(var) && var > 0.0) vars_[k] = var;
     }
     refresh();
@@ -115,9 +115,13 @@ void GaussianMixModel1D::update(GaussianMixModel1D** em, int size) {
             totals[i] += count;
             counts[k] += count;
             if (count > 0.0) {
-                centered[k] += model->sum_k_xx_[k]
-                    - (model->sum_k_x_[k] / count) * model->sum_k_x_[k];
+                centered[k] += model->sum_k_xx_[k] - (model->sum_k_x_[k] / count) * model->sum_k_x_[k];
             }
+        }
+    }
+    for (int i = 0; i < size; ++i) {
+        if (!em[i]->frozen_) {
+            em[i]->coverage_ = totals[i];
         }
     }
     for (int k = 0; k < K; ++k) {
@@ -166,4 +170,8 @@ void GaussianMixModel1D::setValues(const Real* values, int n) {
     }
     reset();
     refresh();
+}
+
+Real GaussianMixModel1D::coverage() {
+    return coverage_;
 }

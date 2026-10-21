@@ -113,6 +113,7 @@ void StepFitHMMGMM::saveModel(const std::string& fn_json) const {
     for (auto const& [key, em_ptr] : _kmer_map) {
         std::vector<Real> params = em_ptr->save();
         data["emission"][key]["params"] = params;
+        data["emission"][key]["coverge"] = em_ptr->coverage();
     }
     std::vector<int> coo_x(_hmm_model.transition.num_values());
     std::vector<int> coo_y(_hmm_model.transition.num_values());
@@ -182,7 +183,7 @@ void StepFitHMMGMM::train(
 void StepFitHMMGMM::infer(
     const std::string& fn_data,
     const int batch,
-    const int max_band,
+    const int beam,
     const std::string& fn_out) {
     std::fstream ofile(fn_out, std::ios::binary | std::ios::trunc | std::ios::out);
     ofile.close();
@@ -199,12 +200,13 @@ void StepFitHMMGMM::infer(
             mv.reserve(tag.data.size());
             mvs.push_back(mv);
         }
-        _hmm_solver.infer(datas, _data_dim, mvs, max_band);
+        _hmm_solver.infer(datas, _data_dim, mvs, beam);
         for (int i = 0; i < mvs.size(); ++i) {
             tags[i].mv = mvs[i];
             const auto& path = mvs[i];
 
             size_t s_count = 0;
+            size_t t_count = 0;
             for (size_t j = 0; j < path.size(); ++j) {
                 if (j > 0 && path[j] == path[j - 1]) {
                     continue;
@@ -212,8 +214,11 @@ void StepFitHMMGMM::infer(
                 if (_id_to_base.at(path[j]) == 'S') {
                     ++s_count;
                 }
+                if (_id_to_base.at(path[j]) == 'T') {
+                    ++t_count;
+                }
             }
-            std::cout << tags[i].uuid << "\tS: " << s_count << '\n';
+            std::cout << tags[i].uuid << "\tS: " << s_count << "\tT: " << t_count << std::endl;
         }
         readsfile.save(fn_out, tags);
         tags = readsfile.readChunk(batch);
