@@ -113,7 +113,7 @@ void StepFitHMMGMM::saveModel(const std::string& fn_json) const {
     for (auto const& [key, em_ptr] : _kmer_map) {
         std::vector<Real> params = em_ptr->save();
         data["emission"][key]["params"] = params;
-        data["emission"][key]["coverge"] = em_ptr->coverage();
+        data["emission"][key]["coverage"] = em_ptr->coverage();
     }
     std::vector<int> coo_x(_hmm_model.transition.num_values());
     std::vector<int> coo_y(_hmm_model.transition.num_values());

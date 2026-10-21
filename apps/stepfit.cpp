@@ -12,16 +12,16 @@
 #include "stepfit.h"
 
 int train(const int argc, char* argv[]) {
-    int batch_size = 20;
+    int batch_size = 50;
     int sampling = 300;
     int iterations = 50;
     int max_band = 30;
-    int beam = 64;
-    std::string mode = "train";
-    std::string method = "etp";
+    int beam = 100;
+    std::string mode = "infer";
+    std::string method = "e";
     std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.bin";
-    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.train.json";
-    std::string model_js = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.json";
+    std::string output = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.train.bin";
+    std::string model_js = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.train.json";
     int i = 1;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
