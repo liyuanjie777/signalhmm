@@ -13,14 +13,15 @@
 
 int train(int argc, char* argv[]) {
     int batch_size = 20;
-    int sampling_number = 20;
-    int max_iter = 20;
-    int nband = 20;
+    int sampling_number = 300;
+    int max_iter = 50;
+    int nband = 30;
     bool subgraph = true;
     std::string method = "et";
     std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.bin";
-    std::string model = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.json";
-    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_control.train.json";
+    std::string model = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.json";
+    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.train.json";
+    std::string fn_out = "/home/yuanjie/Projects/4sU/data/T7-ampR_4su.infer.bin";
     int i = 1;
     while (i < argc) {
         const std::string arg = argv[i];
@@ -56,10 +57,14 @@ int train(int argc, char* argv[]) {
     std::cout << "HMM: " << std::put_time(&local_time, "%Y-%m-%d %H:%M:%S") << std::endl;
     std::cout << "Active Threads: " << omp_get_num_threads() << std::endl;
     StepFitHMMGMM hmmmodel;
-    hmmmodel.loadModel(model);
+    //hmmmodel.loadModel(model);
+    hmmmodel.loadModel(output);
     HMMMethod hmmmethod;
-    hmmmodel.train(input, batch_size, max_iter, sampling_number,  hmmmethod, nband);
-    hmmmodel.saveModel(output);
+    hmmmethod.transition = false;
+    hmmmethod.initial = false;
+    //hmmmodel.train(input, batch_size, max_iter, sampling_number,  hmmmethod, nband);
+    hmmmodel.infer(input, batch_size, nband, fn_out);
+    //hmmmodel.saveModel(output);
     now = std::chrono::system_clock::now();
     now_c = std::chrono::system_clock::to_time_t(now);
     local_time;

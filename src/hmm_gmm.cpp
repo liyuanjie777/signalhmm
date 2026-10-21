@@ -22,6 +22,7 @@ void StepFitHMMGMM::clear()
     }
     _kmer_map.clear();
     _group_state.clear();
+    _id_to_base.clear();
 }
 
 void StepFitHMMGMM::loadModel(const std::string& fn_json) {
@@ -60,10 +61,12 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     //set sequence map
     _group_state = std::vector<std::vector<int>>(group_size);
     // build node
+    _id_to_base.assign(_state_number, '\0');
     std::vector<EmissionModel*> emissions(_state_number);
     for (auto& j_node : data["nodes"]) {
         const int id = j_node["id"];
         std::string kmer = j_node["kmer"];
+        _id_to_base[id] = kmer.back();
         const int group_id = j_node["group_id"];
         _group_state[group_id].push_back(id);
         if (auto it = _kmer_map.find(kmer); it != _kmer_map.end()) {
@@ -181,12 +184,6 @@ void StepFitHMMGMM::infer(
     const int batch,
     const int max_band,
     const std::string& fn_out) {
-    std::vector<int> id2group_id(_state_number, -1);
-    for (int i = 0; i < _group_state.size(); ++i) {
-        for (int j = 0; j < _group_state[i].size(); ++j) {
-            id2group_id[_group_state[i][j]] = i;
-        }
-    }
     std::fstream ofile(fn_out, std::ios::binary | std::ios::trunc | std::ios::out);
     ofile.close();
     ReadsFile readsfile;
@@ -204,10 +201,19 @@ void StepFitHMMGMM::infer(
         }
         _hmm_solver.infer(datas, _data_dim, mvs, max_band);
         for (int i = 0; i < mvs.size(); ++i) {
-            for (int j = 0; j < mvs[i].size(); ++j) {
-                mvs[i][j] = id2group_id[mvs[i][j]];
-            }
             tags[i].mv = mvs[i];
+            const auto& path = mvs[i];
+
+            size_t s_count = 0;
+            for (size_t j = 0; j < path.size(); ++j) {
+                if (j > 0 && path[j] == path[j - 1]) {
+                    continue;
+                }
+                if (_id_to_base.at(path[j]) == 'S') {
+                    ++s_count;
+                }
+            }
+            std::cout << tags[i].uuid << "\tS: " << s_count << '\n';
         }
         readsfile.save(fn_out, tags);
         tags = readsfile.readChunk(batch);

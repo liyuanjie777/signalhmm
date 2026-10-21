@@ -11,6 +11,7 @@ struct Read {
     std::string chrom;
     std::vector<Real> data;
     std::vector<int> mv;
+    std::vector<char> seq;
 };
 
 std::string readFA(const std::string& fn, const std::string& target_chrom);
@@ -28,6 +29,11 @@ public:
         }
         _cache_data.clear();
         _uuids.clear();
+        _chroms.clear();
+        _poss_bytes.clear();
+        _pose_bytes.clear();
+        _random_idx.clear();
+        _cur_id = 0;
     }
     void reset() {
         _cur_id = 0;

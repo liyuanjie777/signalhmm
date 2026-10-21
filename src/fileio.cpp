@@ -57,7 +57,6 @@ void ReadsFile::load(const std::string& fn, bool shuffle)
 {
     close();
     _filename = fn;
-
     _file.open(_filename, std::ios::binary | std::ios::in);
     if (!_file.is_open()) {
         throw std::runtime_error("Cannot open file: " + _filename);
@@ -65,11 +64,12 @@ void ReadsFile::load(const std::string& fn, bool shuffle)
     const int uuid_length = 36;
     char uuid[uuid_length];
     int number;
-    std::vector<char> chrom(100);
+    std::vector<char> chrom;
     while (_file.read(uuid, uuid_length))
     {
         int chrom_size;
         _file.read(reinterpret_cast<char*>(&chrom_size), 4);
+        chrom.resize(chrom_size);
         _file.read(chrom.data(), chrom_size);
         auto cur_chrom = std::string(chrom.data(), chrom_size);
         _chroms.push_back(cur_chrom);
@@ -112,7 +112,7 @@ Read ReadsFile::read(const int i) {
 
     int data_size;
     char* ptr = odata.data();
-
+    // load signal float[]
     memcpy(&data_size, ptr, 4);
     ptr += 4;
     std::vector<float> data_float(static_cast<int>(data_size / sizeof(float)));
@@ -121,20 +121,32 @@ Read ReadsFile::read(const int i) {
         read_data.data.push_back(it);
     }
     ptr += data_size;
-
+    // load mv int[]
     memcpy(&data_size, ptr, 4);
     ptr += 4;
     std::vector<int> data_int(static_cast<int>(data_size / sizeof(int)));
-    memcpy(data_int.data(), ptr, data_size);
+    if (data_size > 0) {
+        memcpy(data_int.data(), ptr, data_size);
+    }
     read_data.mv = data_int;
     ptr += data_size;
+    // load sequence char[]
+    memcpy(&data_size, ptr, 4);
+    ptr += 4;
+    std::vector<char> data_char(static_cast<int>(data_size / sizeof(char)));
+    if (data_size > 0) {
+        memcpy(data_char.data(), ptr, data_size);
+    }
+    read_data.seq = data_char;
+    ptr += data_size;
+
     read_data.index = id;
     return read_data;
 }
 
 std::vector<char> ReadsFile::decompress(const char* data, const size_t n)
 {
-  const unsigned long long decompressed_size = ZSTD_getFrameContentSize(data, n);
+    const unsigned long long decompressed_size = ZSTD_getFrameContentSize(data, n);
     if (decompressed_size == ZSTD_CONTENTSIZE_ERROR)
     {
         throw std::runtime_error("error zstd");
@@ -156,7 +168,7 @@ void ReadsFile::save(const std::string& fn, const std::vector<Read>& read_datas)
             data[j] = read_data.data[j];
         }
 
-        size_t original_size = read_data.mv.size() * sizeof(int) + data.size() * sizeof(float) + 16;
+        size_t original_size = read_data.mv.size() * sizeof(int) + data.size() * sizeof(float) + read_data.seq.size() + 12;
         std::vector<char> idata(original_size);
 
         char* ptr = idata.data();
@@ -169,7 +181,17 @@ void ReadsFile::save(const std::string& fn, const std::vector<Read>& read_datas)
         size_bytes = read_data.mv.size() * sizeof(int);
         memcpy(ptr, &size_bytes, 4);
         ptr += 4;
-        memcpy(ptr, read_data.mv.data(), size_bytes);
+        if (size_bytes) {
+            memcpy(ptr, read_data.mv.data(), size_bytes);
+        }
+        ptr += size_bytes;
+
+        size_bytes = static_cast<int>(read_data.seq.size());
+        memcpy(ptr, &size_bytes, 4);
+        ptr += 4;
+        if (size_bytes > 0) {
+            memcpy(ptr, read_data.seq.data(), size_bytes);
+        }
         ptr += size_bytes;
 
         size_t compressed_bound = ZSTD_compressBound(original_size);

@@ -3,7 +3,7 @@
 
 class GaussianMixModel1D : public EmissionModel {
 public:
-    explicit GaussianMixModel1D(int n_components, bool frozen = false);
+    explicit GaussianMixModel1D(int n_components, bool frozen);
     void emission(const Real* obs, Real* probs, int num) const override;
     void score(const Real* obs, Real* probs, int num) const override;
     void accumulate(const Real* x, const Real* gamma, int n) override;
