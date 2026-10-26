@@ -13,12 +13,15 @@ public:
     std::vector<Real> save() override;
     void reset();
     Real coverage() override;
+    void disable(const Real cov) override;
+    void setCoverage(const Real coverage) override;
 
 private:
     void refresh();
     void loglikelihood(Real x, Real* probs) const;
     int n_components_;
     bool frozen_;
+    bool disable_;
     Real coverage_;
     std::vector<Real> means_, vars_, log_weights_;
     std::vector<Real> inv_std_, constants_;

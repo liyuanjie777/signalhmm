@@ -46,7 +46,7 @@ SparseVectorView SparseTransition::get_col(const int j) {
 }
 
 void SparseTransition::mulMV(const SparseVectorView& idata, Real* odata) const {
-    std::fill_n(odata, dim_, -std::numeric_limits<Real>::infinity());
+    std::fill_n(odata, dim_, NEGINF);
     for (int j = 0; j < idata.size; ++j) {
         const int col= idata.indices[j];
         const int start = ptr_csc[col];
@@ -61,7 +61,7 @@ void SparseTransition::mulMV(const SparseVectorView& idata, Real* odata) const {
     }
 }
 void SparseTransition::mulVM(const SparseVectorView& idata, Real* odata) const {
-    std::fill_n(odata, dim_, -std::numeric_limits<Real>::infinity());
+    std::fill_n(odata, dim_, NEGINF);
     for (int i = 0; i < idata.size; ++i) {
         const int row = idata.indices[i];
         const int start = ptr_csr[row];

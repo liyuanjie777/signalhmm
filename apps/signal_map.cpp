@@ -58,7 +58,7 @@ void train() {
 
 
 int main(int argc, char* argv[]) {
-    train(argc, argv);
+    stepfit(argc, argv);
     /*
 
     const std::string command = argv[1];

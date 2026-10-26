@@ -20,8 +20,16 @@ public:
     void infer(
         const std::string& fn_data,
         const int batch,
+        const HMMMethod& method,
         const int beam,
         const std::string& fn_out);
+    void likelihood(
+        const std::string& fn_data,
+        const std::string& fn_out,
+        const int batch,
+        const int sampling,
+        const HMMMethod& method,
+        const int max_band);
 
 private:
     HMMModel generateRefGraph(const std::vector<int>& mv, const bool start_fix);

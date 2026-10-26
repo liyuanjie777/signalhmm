@@ -5,30 +5,48 @@
 #include <fstream>
 #include <chrono>
 #include <iostream>
+#include <filesystem>
 #include <iomanip>
 #include <omp.h>
 #include <ctime>
 #include "hmm_gmm.h"
 #include "stepfit.h"
 
-int train(const int argc, char* argv[]) {
+
+namespace {
+    int train(StepFitHMMGMM& hmm, const HMMMethod& config, const std::string& input, const std::string& output, const int batch_size, const int iterations, const int sampling, const int max_band) {
+        hmm.train(input, batch_size, iterations, sampling, config, max_band);
+        hmm.saveModel(output);
+        return 1;
+    }
+
+    int infer(StepFitHMMGMM& hmm, const HMMMethod& config, const std::string& input, const std::string& output, const int batch_size, const int sampling, const int max_band) {
+        hmm.infer(input, batch_size, config, max_band, output);
+        return 1;
+    }
+
+    int likelihood(StepFitHMMGMM& hmm, const HMMMethod& config, const std::string& input, const std::string& output, const int batch_size, const int sampling, const int max_band) {
+        hmm.likelihood(input, output, batch_size, sampling, config, max_band);
+        return 1;
+    }
+}
+
+int stepfit(const int argc, char* argv[]) {
     int batch_size = 50;
-    int sampling = 300;
-    int iterations = 50;
-    int max_band = 30;
-    int beam = 100;
-    std::string mode = "infer";
+    int sampling = 50;
+    int iterations = 25;
+    int max_band = 50;
+    std::string mode = "train";
     std::string method = "e";
-    std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.bin";
-    std::string output = "/home/yuanjie/Projects/4sU/data/T7-ampR_control.train.bin";
-    std::string model_js = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.train.json";
-    int i = 1;
+    std::string model_js = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.json";
+    std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_4su_1-1.bin";
+    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su.train.json";
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--help") {
-            std::cout << "--mode train|infer --input reads.bin --model model.json --output NEW_FILE\n"
+            std::cout << "--mode train|infer|likelihood --input reads.bin --model model.json --output NEW_FILE\n"
                          "--batch-size 20 --method e|et|etp --iter-max 50 --sampling-number 300\n"
-                         "--band 30 (training) --beam 64 (exact within reference band)\n";
+                         "--band 30\n";
             return 0;
         }
         if (++i >= argc) throw std::invalid_argument("Missing value for " + arg);
@@ -42,7 +60,6 @@ int train(const int argc, char* argv[]) {
         else if (arg == "--sampling-number") sampling = std::stoi(value);
         else if (arg == "--iter-max") iterations = std::stoi(value);
         else if (arg == "--band") max_band = std::stoi(value);
-        else if (arg == "--beam") beam = std::stoi(value);
         else throw std::invalid_argument("Unknown option: " + arg);
     }
     auto now = std::chrono::system_clock::now();
@@ -51,22 +68,22 @@ int train(const int argc, char* argv[]) {
     localtime_r(&now_c, &local_time);
     std::cout << "HMM: " << std::put_time(&local_time, "%Y-%m-%d %H:%M:%S") << std::endl;
     std::cout << "Active Threads: " << omp_get_num_threads() << std::endl;
-    if (input.empty() || model_js.empty() || output.empty())
-        throw std::invalid_argument("--input, --model and --output are required");
-    if (mode != "train" && mode != "infer") throw std::invalid_argument("Unknown mode");
-
-    std::cout << "mode:" << mode << " model:" << model_js << " input:" << input << " output:" << output << '\n';
+    if (input.empty() || model_js.empty() || output.empty()) throw std::invalid_argument("--input, --model and --output are required");
+    if (mode != "train" && mode != "infer" && mode != "likelihood") throw std::invalid_argument("Unknown mode");
+    std::cout << "mode:" << mode << '\n' << "model:" << model_js  << '\n' << "input:" << input  << '\n' << "output:" << output << '\n';
     StepFitHMMGMM hmm;
     hmm.loadModel(model_js);
+    HMMMethod config;
+    config.emission = method.find('e') != std::string::npos;
+    config.transition = method.find('t') != std::string::npos;
+    config.initial = method.find('p') != std::string::npos;
     if (mode == "train") {
-        HMMMethod config;
-        config.emission = method.find('e') != std::string::npos;
-        config.transition = method.find('t') != std::string::npos;
-        config.initial = method.find('p') != std::string::npos;
-        hmm.train(input, batch_size, iterations, sampling, config, max_band);
-        hmm.saveModel(output);
-    } else {
-        hmm.infer(input, batch_size, beam, output);
+        train(hmm, config, input, output, batch_size, iterations, sampling, max_band);
+    } else if (mode == "infer") {
+        infer(hmm, config, input, output, batch_size, sampling, max_band);
+    }
+    else {
+        likelihood(hmm, config, input, output, batch_size, sampling, max_band);
     }
     now = std::chrono::system_clock::now();
     now_c = std::chrono::system_clock::to_time_t(now);

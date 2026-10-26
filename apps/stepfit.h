@@ -4,5 +4,5 @@
 
 #ifndef MAPSIGNAL_STEPFIT_H
 #define MAPSIGNAL_STEPFIT_H
-int train(int argc, char* argv[]);
+int stepfit(int argc, char* argv[]);
 #endif // MAPSIGNAL_STEPFIT_H

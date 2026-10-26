@@ -9,6 +9,9 @@
 #include "sparsematrix.h"
 #include "signalmath.hpp"
 #include <unordered_set>
+#include <unordered_map>
+#include <exception>
+#include <stdexcept>
 #include "gaussianmixmodel1d.h"
 #include "sparsetransition.h"
 
@@ -59,7 +62,7 @@ void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim,
         if (labels[i].size() != data_size) {
             labels[i].resize(data_size);
         }
-        viterbi(datas[i].data(), labels[i].data(), labels[i].size(), data_dim, beam_width);
+        beam_search(datas[i].data(), labels[i].data(), labels[i].size(), data_dim, beam_width);
     }
 }
 
@@ -85,10 +88,8 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
         }
         const int coo_num = transits[t]->num_values();
         const int state = transits[t]->num_states();
-        std::vector<int> coo_x;
-        std::vector<int> coo_y;
         gammas.emplace_back(adj_lists[t], state, NEGINF);
-        epsilons.emplace_back(coo_num, -std::numeric_limits<Real>::infinity());
+        epsilons.emplace_back(coo_num, NEGINF);
     }
     Real total_residual = 0;
     //E-step
@@ -239,7 +240,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
     }
 }
 
-Real HMM::viterbi(const Real* data, int* label, const int n, const int m, const int beam_width) {
+Real HMM::beam_search(const Real* data, int* label, const int n, const int m, const int beam_width) {
     const int states = _hmm_model->transition.num_states();
     if (n <= 0 || m <= 0 || states <= 0 || beam_width <= 0) {
         throw std::invalid_argument("viterbi: invalid dimensions or beam width");
@@ -339,4 +340,125 @@ Real HMM::viterbi(const Real* data, int* label, const int n, const int m, const 
         index = node.parent;
     }
     return score;
+}
+void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim, std::vector<std::vector<int>>& labels, const std::vector<AdjList<int>>& bands) {
+    labels.resize(datas.size());
+#pragma omp parallel for
+    for (int i = 0; i < static_cast<int>(datas.size()); ++i) {
+        labels[i].assign(bands[i].size(), -1);
+        viterbi(datas[i].data(), labels[i].data(), bands[i].size(), data_dim, bands[i]);
+    }
+}
+
+Real HMM::viterbi(const Real* data, int* label, int n, int m, const AdjList<int>& band) {
+    std::vector<std::vector<BeamNode>> history(n);
+    std::unordered_map<int, int> previous;
+    for (int t = 0; t < n; ++t) {
+        auto& current = history[t];
+        for (int state : band[t]) {
+            Real best = NEGINF;
+            int parent = -1;
+            if (t == 0) {
+                best = _hmm_model->initials.prob[state];
+            } else {
+                const auto incoming = _hmm_model->transition.get_col(state);
+                for (int e = 0; e < incoming.size; ++e) {
+                    auto it = previous.find(incoming.indices[e]);
+                    if (it == previous.end()) continue;
+                    const auto& node = history[t - 1][it->second];
+                    const Real score = node.score + incoming.data[e];
+                    if (score > best || (std::isfinite(score) && score == best && (parent < 0 || node.state < history[t - 1][parent].state))) {
+                        best = score;
+                        parent = it->second;
+                    }
+                }
+            }
+            if (!std::isfinite(best)) {
+                continue;
+            }
+            Real emission;
+            _hmm_model->emissions[state]->emission(data + static_cast<size_t>(t) * m, &emission, 1);
+            if (std::isfinite(best + emission)) {
+                current.push_back({state, parent, best + emission});
+            }
+        }
+        if (current.empty()) {
+            return NEGINF;
+        }
+        previous.clear();
+        for (int k = 0; k < static_cast<int>(current.size()); ++k) {
+            previous.emplace(current[k].state, k);
+        }
+    }
+    int index = 0;
+    const auto& last = history.back();
+    for (int k = 1; k < static_cast<int>(last.size()); ++k)
+        if (last[k].score > last[index].score || (last[k].score == last[index].score && last[k].state < last[index].state)) {
+            index = k;
+        }
+    const Real score = last[index].score;
+    for (int t = n - 1; t >= 0; --t) {
+        const auto& node = history[t][index];
+        label[t] = node.state;
+        index = node.parent;
+    }
+    return score;
+}
+
+
+std::vector<Real> HMM::likelihood(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim, const HMMMethod& method, const std::vector<AdjList<int>> &adj_lists) {
+    const int nbatch = datas.size();
+    std::vector<MixMatrix> gammas;
+    gammas.reserve(nbatch);
+    std::vector<SparseTransition*> transits(nbatch);
+    std::vector<EmissionList*> emissions(nbatch);
+    std::vector<InitialState*> initials(nbatch);
+    for (int t = 0; t < nbatch; ++t) {
+        if (method.sub_graph) {
+            transits[t] = &(hmmmodel[t].transition);
+            emissions[t] = &(hmmmodel[t].emissions);
+            initials[t] = &(hmmmodel[t].initials);
+        }
+        else {
+            transits[t] = &(_hmm_model->transition);
+            emissions[t] = &(_hmm_model->emissions);
+            initials[t] = &(_hmm_model->initials);
+        }
+        const int state = transits[t]->num_states();
+        gammas.emplace_back(adj_lists[t], state, NEGINF);
+    }
+    std::vector<Real> scores(nbatch, NEGINF);
+#pragma omp parallel for
+    for (int i = 0; i < datas.size(); ++i) {
+        const SparseTransition& transit = *(transits[i]);
+        const EmissionList& emission_list = *(emissions[i]);
+        const InitialState& initial_state = *(initials[i]);
+        const int state = transit.num_states();
+        const Real* data = datas[i].data();
+        const int data_size = datas[i].size() / data_dim;
+        MixMatrix& gamma = gammas[i];
+        SparseVectorView alpha_pre;
+        SparseVectorView alpha;
+        std::vector<Real> dense_collector(state);
+        // forward
+        for (int t = 0; t < data_size; ++t) {
+            alpha = gamma.get_row(t);
+            for (int j = 0; j < alpha.size; ++j) {
+                emission_list[alpha.indices[j]]->emission(&data[t * data_dim], &alpha.data[j], 1);
+            }
+        }
+        MixMatrix emit_prob(gamma);
+        alpha_pre = gamma.get_row(0);
+        for (int j = 0; j < alpha_pre.size; ++j) {
+            alpha_pre.data[j] += initial_state.prob[alpha_pre.indices[j]];
+        }
+        for (int t = 1; t < data_size; ++t) {
+            alpha = gamma.get_row(t);
+            alpha_pre = gamma.get_row(t - 1);
+            transit.mulVM(alpha_pre, dense_collector.data());
+            alpha.add(dense_collector.data());
+        }
+        scores[i] = logsumexp(alpha.data, alpha.size);
+    }
+    return scores;
 }

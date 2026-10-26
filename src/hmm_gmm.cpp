@@ -46,6 +46,7 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
         if (params.size() > 0) {
             em->setValues(params.data(), params.size());
         }
+        em->setCoverage(val.at("coverage").get<Real>());
         _kmer_map[key] = em;
     }
     // get group length
@@ -66,7 +67,7 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     for (auto& j_node : data["nodes"]) {
         const int id = j_node["id"];
         std::string kmer = j_node["kmer"];
-        _id_to_base[id] = kmer.back();
+        _id_to_base[id] = kmer[kmer.size() / 2];
         const int group_id = j_node["group_id"];
         _group_state[group_id].push_back(id);
         if (auto it = _kmer_map.find(kmer); it != _kmer_map.end()) {
@@ -165,15 +166,15 @@ void StepFitHMMGMM::train(
                     refs.emplace_back(this->generateRefGraph(mv, method.start_fix));
                 }
                 adj_lists.push_back(generateRefBand(mv, max_band, method));
-                count++;
             }
             _hmm_solver.EM_step(refs, datas, _data_dim, method, adj_lists);
+            count++;
             tags = readsfile.readChunk(batch);
-            if (sampling > 0 && count >= sampling) {break;}
+            if (sampling > 0 && count > sampling) {break;}
         }
         readsfile.reset();
         Real prob = _hmm_solver.update(method);
-        prob /= static_cast<Real>(count);
+        prob /= static_cast<Real>(count * batch);
         resi = prob - prob_pre;
         prob_pre = prob;
         printf("Iter: %d, Prob: %.4f, Residual: %.6f\n", iter, prob, resi);
@@ -183,24 +184,30 @@ void StepFitHMMGMM::train(
 void StepFitHMMGMM::infer(
     const std::string& fn_data,
     const int batch,
+    const HMMMethod& method,
     const int beam,
     const std::string& fn_out) {
+    for (const auto& [key, value] : _kmer_map) {
+        if (key.find('S') != std::string::npos) {
+            value->disable(200);
+        }
+    }
     std::fstream ofile(fn_out, std::ios::binary | std::ios::trunc | std::ios::out);
     ofile.close();
     ReadsFile readsfile;
-    readsfile.load(fn_data, false);
+    readsfile.load(fn_data, true);
     std::vector<Read> tags = readsfile.readChunk(batch);
     while(tags.size() > 0) {
         std::vector<std::vector<Real>> datas;
         std::vector<std::vector<int>> mvs;
-        std::vector<Real> distances;
+        std::vector<AdjList<int>> adj_lists;
         for (auto tag : tags) {
             datas.push_back(tag.data);
-            std::vector<int> mv;
-            mv.reserve(tag.data.size());
+            std::vector<int> mv = tag.mv;
             mvs.push_back(mv);
+            adj_lists.push_back(generateRefBand(mv, beam, method));
         }
-        _hmm_solver.infer(datas, _data_dim, mvs, beam);
+        _hmm_solver.infer(datas, _data_dim, mvs, adj_lists);
         for (int i = 0; i < mvs.size(); ++i) {
             tags[i].mv = mvs[i];
             const auto& path = mvs[i];
@@ -341,4 +348,44 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
         ++j;
     }
     return adj_list;
+}
+
+
+void StepFitHMMGMM::likelihood(
+    const std::string& fn_data,
+    const std::string& fn_out,
+    const int batch,
+    const int sampling,
+    const HMMMethod& method,
+    const int max_band) {
+    ReadsFile readsfile;
+    readsfile.load(fn_data, true);
+    std::ofstream ofs(fn_out, std::ios::out);
+    ofs << "uuid\tlength\tlikelihood\n";
+    int count = 0;
+    std::vector<Read> tags = readsfile.readChunk(batch);
+    while(tags.size() > 0) {
+        std::vector<std::vector<Real>> datas;
+        std::vector<std::vector<int>> mvs;
+        std::vector<HMMModel> refs;
+        std::vector<AdjList<int>> adj_lists;
+        for (int i = 0; i < tags.size(); ++i) {
+            datas.push_back(tags[i].data);
+            std::vector<int> mv = tags[i].mv;
+            mvs.push_back(mv);
+            if (method.sub_graph) {
+                refs.emplace_back(this->generateRefGraph(mv, method.start_fix));
+            }
+            adj_lists.push_back(generateRefBand(mv, max_band, method));
+        }
+        std::vector<Real> res = _hmm_solver.likelihood(refs, datas, _data_dim, method, adj_lists);
+        for (int i = 0; i < tags.size(); ++i) {
+            ofs << tags[i].uuid << "\t" << tags[i].data.size() << "\t" << res[i] << std::endl;
+        }
+        count++;
+        tags = readsfile.readChunk(batch);
+        if (sampling > 0 && count > sampling) {
+            break;
+        }
+    }
 }

@@ -8,7 +8,7 @@
 #include <unordered_set>
 
 GaussianMixModel1D::GaussianMixModel1D(int n_components, bool frozen)
-    : n_components_(n_components), frozen_(frozen), coverage_(0.0) {
+    : n_components_(n_components), frozen_(frozen), coverage_(0.0), disable_(false) {
     if (n_components <= 0) {
         throw std::invalid_argument("GMM1D: component count must be positive");
     }
@@ -41,6 +41,12 @@ void GaussianMixModel1D::loglikelihood(Real x, Real* probs) const {
 }
 
 void GaussianMixModel1D::emission(const Real* obs, Real* probs, int num) const {
+    if (disable_) {
+        for (int i = 0; i < num; ++i) {
+            probs[i] = NEGINF;
+        }
+        return;
+    }
     thread_local std::vector<Real> scores;
     scores.resize(n_components_);
     for (int i = 0; i < num; ++i) {
@@ -175,3 +181,14 @@ void GaussianMixModel1D::setValues(const Real* values, int n) {
 Real GaussianMixModel1D::coverage() {
     return coverage_;
 }
+
+void GaussianMixModel1D::setCoverage(const Real val) {
+    coverage_ = val;
+}
+
+void GaussianMixModel1D::disable(const Real cov) {
+    if (coverage_ < cov) {
+        disable_ = true;
+    }
+}
+

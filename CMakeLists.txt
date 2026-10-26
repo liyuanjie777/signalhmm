@@ -33,3 +33,12 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
 endif()
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(sparse_viterbi_test
+        tests/sparse_viterbi_test.cpp
+        src/hmm.cpp src/sparsetransition.cpp src/sparsematrix.cpp
+        src/variable.cpp src/gaussianmixmodel1d.cpp)
+    target_link_libraries(sparse_viterbi_test PRIVATE OpenMP::OpenMP_CXX)
+    add_test(NAME sparse_viterbi COMMAND sparse_viterbi_test)
+endif()
