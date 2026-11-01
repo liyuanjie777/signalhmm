@@ -10,8 +10,8 @@
 #include <vector>
 #include "variable.h"
 
-template <typename T>
-T _cusum_min_std(const T* data, const int n, const int window) {
+template<typename T>
+T _cusum_min_std(const T *data, const int n, const int window) {
     T mu = 0.0;
     T m2 = 0.0;
     for (int i = 0; i < window; i++) {
@@ -34,8 +34,8 @@ T _cusum_min_std(const T* data, const int n, const int window) {
     return std::sqrt(min_var / static_cast<T>(window));
 }
 
-template <typename T>
-void cumsum(const std::vector<T>& data, std::vector<int>& mv, const T sigma, const T h, const int window_size = 12) {
+template<typename T>
+void cumsum(const std::vector<T> &data, std::vector<int> &mv, const T sigma, const T h, const int window_size = 12) {
     T logp, logn = 0;
     T gpos = 0.0;
     T gneg = 0.0;
@@ -58,15 +58,13 @@ void cumsum(const std::vector<T>& data, std::vector<int>& mv, const T sigma, con
         const T new_gpos = gpos + logp;
         if (new_gpos <= 0) {
             gpos = 0;
-        }
-        else {
+        } else {
             gpos = new_gpos;
         }
         const T new_gneg = gneg + logn;
         if (new_gneg <= 0) {
             gneg = 0;
-        }
-        else {
+        } else {
             gneg = new_gneg;
         }
         if (gpos >= h || gneg >= h) {

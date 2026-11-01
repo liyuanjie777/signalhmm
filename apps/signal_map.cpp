@@ -5,59 +5,18 @@
  *  License: MIT
  */
 
-#include <fstream>
-#include <vector>
 #include <chrono>
-#include <iostream>
-#include <iomanip>
-#include <omp.h>
 #include <ctime>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <omp.h>
+#include <vector>
 #include "hmm_gmm.h"
-#include "view.h"
 #include "stepfit.h"
-/*
-void predict() {
-    std::string fn_data = "/home/yuanjie/Projects/capmod/20260615_AR_cap_blaR.bin";
-    std::string fn_json = "/home/yuanjie/Projects/4sU_nanopore/multichain.json";
-    std::string fn_out = "/home/yuanjie/Projects/4sU_nanopore/multichain_train.json";
+#include "view.h"
 
-    StepFitHMMGMM model;
-    model.loadModel(fn_json);
-    model.segment(fn_data, 10, "",fn_out);
-    //std::vector<std::string> uuids;
-    //std::vector<Real> yreal;
-    //std::vector<Real> ypredict;
-    //std::ofstream fout("result.tsv");
-    //if (!fout.is_open()) {
-    //    throw std::runtime_error("Cannot open result.tsv");
-    //}
-    //fout << "uuid\tyreal\typredict\n";
-    //size_t n = std::min({uuids.size(), yreal.size(), ypredict.size()});
-    //for (size_t i = 0; i < n; ++i) {
-    //    fout << uuids[i] << '\t'
-    //         << std::setprecision(10) << yreal[i] << '\t'
-    //         << std::setprecision(10) << ypredict[i] << '\n';
-    //}
-    //fout.close();
-}
-
-void train() {
-    std::string fn_data = "/home/yuanjie/Projects/capmod/20260615_AR_cap_blaR.bin";
-    std::string fn_out_data = "/home/yuanjie/Projects/capmod/20260615_AR_cap_blaR_hmm.bin";
-    std::string fn_json = "/home/yuanjie/Projects/4sU_nanopore/chain.json";
-    std::string fn_out = "/home/yuanjie/Projects/4sU_nanopore/chain_train.json";
-
-    StepFitHMMGMM model;
-    model.loadModel(fn_out);
-    model.train(fn_data, 20, "", 50, 1500,  "te", 20);
-    model.saveModel(fn_out);
-    model.infer(fn_data, 10, "", fn_out_data);
-}/
-
- */
-
-
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[]) {
     stepfit(argc, argv);
     /*
 
@@ -117,4 +76,3 @@ int main(int argc, char* argv[]) {
     */
     return 1;
 }
-

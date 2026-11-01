@@ -1,16 +1,15 @@
 #pragma once
 #include "model.h"
 
-class HistogramModel : public EmissionModel
-{
+class HistogramModel : public EmissionModel {
 public:
-    HistogramModel(const Real* low_val, const Real* high_val, int* bins_num, int dim);
-    ~HistogramModel() override{};
+    HistogramModel(const Real *low_val, const Real *high_val, int *bins_num, int dim);
+    ~HistogramModel() override {};
 
-    void log_emission(const Real* obs, Real* log_probs, int num) const override;
-    void score(const Real* obs, Real* log_probs, int num) const override;
+    void log_emission(const Real *obs, Real *log_probs, int num) const override;
+    void score(const Real *obs, Real *log_probs, int num) const override;
     void update(Real alpha) override;
-    void accumulate(const Real* x, const Real* gamma, int n) override;
+    void accumulate(const Real *x, const Real *gamma, int n) override;
     std::vector<Real> save();
 
 private:

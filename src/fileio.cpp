@@ -5,19 +5,18 @@
  *  License: MIT
  */
 #include "fileio.h"
-#include "mymath.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sys/mman.h>
 #include <vector>
-#include <random>
 #include <zstd.h>
+#include "mymath.hpp"
 
-std::string readFA(const std::string& fn, const std::string& target_chrom)
-{
+std::string readFA(const std::string &fn, const std::string &target_chrom) {
     std::ifstream infile(fn);
     if (!infile) {
         std::cerr << "Cannot open fa file: " << fn << "\n";
@@ -45,16 +44,14 @@ std::string readFA(const std::string& fn, const std::string& target_chrom)
             if (current_seq_id == target_chrom) {
                 target_found = true;
             }
-        }
-        else if (target_found) {
+        } else if (target_found) {
             sequence += line;
         }
     }
     return sequence;
 }
 
-void ReadsFile::load(const std::string& fn, bool shuffle)
-{
+void ReadsFile::load(const std::string &fn, bool shuffle) {
     close();
     _filename = fn;
     _file.open(_filename, std::ios::binary | std::ios::in);
@@ -65,15 +62,14 @@ void ReadsFile::load(const std::string& fn, bool shuffle)
     char uuid[uuid_length];
     int number;
     std::vector<char> chrom;
-    while (_file.read(uuid, uuid_length))
-    {
+    while (_file.read(uuid, uuid_length)) {
         int chrom_size;
-        _file.read(reinterpret_cast<char*>(&chrom_size), 4);
+        _file.read(reinterpret_cast<char *>(&chrom_size), 4);
         chrom.resize(chrom_size);
         _file.read(chrom.data(), chrom_size);
         auto cur_chrom = std::string(chrom.data(), chrom_size);
         _chroms.push_back(cur_chrom);
-        _file.read(reinterpret_cast<char*>(&number), sizeof(number));
+        _file.read(reinterpret_cast<char *>(&number), sizeof(number));
         _poss_bytes.push_back(_file.tellg());
         _pose_bytes.push_back(_poss_bytes.back() + number);
         _uuids.push_back(std::string(uuid, uuid_length));
@@ -81,7 +77,7 @@ void ReadsFile::load(const std::string& fn, bool shuffle)
     }
     int readsNumber = _uuids.size();
     _random_idx.resize(readsNumber);
-    for(int i = 0; i < readsNumber; ++i) {
+    for (int i = 0; i < readsNumber; ++i) {
         _random_idx[i] = i;
     }
     if (shuffle) {
@@ -111,7 +107,7 @@ Read ReadsFile::read(const int i) {
     std::vector<char> odata = decompress(_cache_data.data(), size_bytes);
 
     int data_size;
-    char* ptr = odata.data();
+    char *ptr = odata.data();
     // load signal float[]
     memcpy(&data_size, ptr, 4);
     ptr += 4;
@@ -144,34 +140,32 @@ Read ReadsFile::read(const int i) {
     return read_data;
 }
 
-std::vector<char> ReadsFile::decompress(const char* data, const size_t n)
-{
+std::vector<char> ReadsFile::decompress(const char *data, const size_t n) {
     const unsigned long long decompressed_size = ZSTD_getFrameContentSize(data, n);
-    if (decompressed_size == ZSTD_CONTENTSIZE_ERROR)
-    {
+    if (decompressed_size == ZSTD_CONTENTSIZE_ERROR) {
         throw std::runtime_error("error zstd");
     }
     std::vector<char> decompressed_buffer(decompressed_size);
-    const size_t actual_decompressed_size =
-        ZSTD_decompress(decompressed_buffer.data(), decompressed_size, data, n);
+    const size_t actual_decompressed_size = ZSTD_decompress(decompressed_buffer.data(), decompressed_size, data, n);
     const size_t num_elements = actual_decompressed_size;
     std::vector<char> odata(num_elements);
     memcpy(odata.data(), decompressed_buffer.data(), actual_decompressed_size);
     return odata;
 }
 
-void ReadsFile::save(const std::string& fn, const std::vector<Read>& read_datas) {
+void ReadsFile::save(const std::string &fn, const std::vector<Read> &read_datas) {
     std::fstream ofile(fn, std::ios::binary | std::ios::app | std::ios::out);
-    for (const Read& read_data: read_datas) {
+    for (const Read &read_data: read_datas) {
         std::vector<float> data(read_data.data.size());
         for (int j = 0; j < read_data.data.size(); ++j) {
             data[j] = read_data.data[j];
         }
 
-        size_t original_size = read_data.mv.size() * sizeof(int) + data.size() * sizeof(float) + read_data.seq.size() + 12;
+        size_t original_size =
+                read_data.mv.size() * sizeof(int) + data.size() * sizeof(float) + read_data.seq.size() + 12;
         std::vector<char> idata(original_size);
 
-        char* ptr = idata.data();
+        char *ptr = idata.data();
         int size_bytes = data.size() * sizeof(float);
         memcpy(ptr, &size_bytes, 4);
         ptr += 4;
@@ -196,13 +190,14 @@ void ReadsFile::save(const std::string& fn, const std::vector<Read>& read_datas)
 
         size_t compressed_bound = ZSTD_compressBound(original_size);
         std::vector<char> compressed_data(compressed_bound);
-        size_t compressed_size = ZSTD_compress(compressed_data.data(), compressed_bound, idata.data(), original_size, 4);
+        size_t compressed_size =
+                ZSTD_compress(compressed_data.data(), compressed_bound, idata.data(), original_size, 4);
         int compressed_size_int = compressed_size;
         int chrom_size = read_data.chrom.size();
         ofile.write(read_data.uuid.data(), read_data.uuid.size());
-        ofile.write(reinterpret_cast<char*>(&chrom_size), 4);
+        ofile.write(reinterpret_cast<char *>(&chrom_size), 4);
         ofile.write(read_data.chrom.data(), chrom_size);
-        ofile.write(reinterpret_cast<const char*>(&compressed_size_int), 4);
+        ofile.write(reinterpret_cast<const char *>(&compressed_size_int), 4);
         ofile.write(compressed_data.data(), compressed_size);
     }
     ofile.close();

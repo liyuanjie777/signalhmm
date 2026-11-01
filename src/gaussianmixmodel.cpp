@@ -5,29 +5,40 @@
  *  License: MIT
  */
 #include "gaussianmixmodel.h"
-#include "mymath.hpp"
-#include <algorithm>
-#include <stdexcept>
 #include <Eigen/Dense>
+#include <algorithm>
 #include <random>
+#include <stdexcept>
+#include "mymath.hpp"
 
-bool computeCholesky(const Real* A_ptr, Real* L_ptr, int D) {
-    Eigen::Map<const Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>> A(A_ptr, D, D);
-    Eigen::Map<Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>> L(L_ptr, D, D);
-    Eigen::LLT<Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>> llt;
-    llt.compute(A);
-    if (llt.info() != Eigen::Success) {
-        return false;
+namespace {
+    bool computeCholesky(const Real *A, Real *L, int D) {
+        std::fill(L, L + D * D, Real(0));
+        for (int i = 0; i < D; ++i) {
+            for (int j = 0; j <= i; ++j) {
+                Real sum = A[i * D + j];
+                for (int k = 0; k < j; ++k) {
+                    sum -= L[i * D + k] * L[j * D + k];
+                }
+                if (i == j) {
+                    if (sum <= Real(0)) {
+                        return false;
+                    }
+                    L[i * D + j] = std::sqrt(sum);
+                } else {
+                    L[i * D + j] = sum / L[j * D + j];
+                }
+            }
+        }
+        return true;
     }
-    L = llt.matrixL();
-    return true;
-}
+} // namespace
 
-GaussianMixModel::GaussianMixModel(const int n_components, const int dim, const bool frozen): n_components_(n_components), dim_(dim), frozen_(frozen) {
+GaussianMixModel::GaussianMixModel(const int n_components, const int dim, const bool frozen) :
+    n_components_(n_components), dim_(dim), frozen_(frozen) {
     const int kd = n_components_ * dim_;
     const int kdd = kd * dim_;
     const int dd = dim_ * dim_;
-
     means_.resize(kd, 0.0);
     vars_.resize(kdd, 0.0);
     chol_cov_.resize(kdd, 0.0);
@@ -35,42 +46,42 @@ GaussianMixModel::GaussianMixModel(const int n_components, const int dim, const 
     std::mt19937 gen(42);
     std::uniform_real_distribution<Real> mean_dist(-2.0, 2.0);
     std::uniform_real_distribution<Real> var_dist(0.14, 0.15);
-    for(int k = 0; k < n_components_; k++) {
-        Real* mean = means_.data() + k * dim_;
-        for(int d = 0; d < dim_; d++) {
-            //mean[d] = mean_dist(gen);
+    for (int k = 0; k < n_components_; k++) {
+        Real *mean = means_.data() + k * dim_;
+        for (int d = 0; d < dim_; d++) {
+            // mean[d] = mean_dist(gen);
             mean[d] = 0.0;
         }
-        Real* cov = vars_.data() + k * dd;
-        Real* chol = chol_cov_.data() + k * dd;
-        for(int i = 0; i < dim_; i++) {
-            for(int j = 0; j < dim_; j++) {
+        Real *cov = vars_.data() + k * dd;
+        Real *chol = chol_cov_.data() + k * dd;
+        for (int i = 0; i < dim_; i++) {
+            for (int j = 0; j < dim_; j++) {
                 cov[i * dim_ + j] = 0;
                 chol[i * dim_ + j] = 0;
             }
         }
 
-        for(int d = 0; d < dim_; d++) {
+        for (int d = 0; d < dim_; d++) {
             Real sigma = var_dist(gen);
             cov[d * dim_ + d] = sigma;
             chol[d * dim_ + d] = std::sqrt(sigma);
         }
     }
-    log_weights_.resize(n_components_,std::log(1.0 / static_cast<Real>(n_components_)));
-    sum_k_gamma_.resize(n_components_,0.0);
-    sum_k_x_.resize(kd,0.0);
-    sum_k_xx_.resize(kdd,0.0);
+    log_weights_.resize(n_components_, std::log(1.0 / static_cast<Real>(n_components_)));
+    sum_k_gamma_.resize(n_components_, 0.0);
+    sum_k_x_.resize(kd, 0.0);
+    sum_k_xx_.resize(kdd, 0.0);
 }
 
-void GaussianMixModel::loglikelihood(const Real* obs, Real* log_probs) const {
+void GaussianMixModel::loglikelihood(const Real *obs, Real *log_probs) const {
     const int D = dim_;
     const int K = n_components_;
     const Real log_2pi = std::log(2.0 * M_PI);
     thread_local std::vector<Real> y_cache;
     y_cache.assign(D, 0.0);
     for (int k = 0; k < K; ++k) {
-        const Real* L_ptr = chol_cov_.data() + k * (D * D);
-        const Real* mu = means_.data() + k * D;
+        const Real *L_ptr = chol_cov_.data() + k * (D * D);
+        const Real *mu = means_.data() + k * D;
         Real sum_log_diag = 0.0;
         for (int d = 0; d < D; ++d) {
             Real l_dd = L_ptr[d * D + d];
@@ -92,14 +103,13 @@ void GaussianMixModel::loglikelihood(const Real* obs, Real* log_probs) const {
     }
 }
 
-void GaussianMixModel::emission(const Real* obs, Real* probs, const int num) const
-{
+void GaussianMixModel::emission(const Real *obs, Real *probs, const int num) const {
     const int K = n_components_;
     const int D = dim_;
     thread_local std::vector<Real> log_pdf_k;
     log_pdf_k.resize(K);
     for (int i = 0; i < num; ++i) {
-        const Real* x = obs + i * D;
+        const Real *x = obs + i * D;
         this->loglikelihood(x, log_pdf_k.data());
         Real total_log_pdf = -std::numeric_limits<Real>::infinity();
         for (int k = 0; k < K; ++k) {
@@ -110,13 +120,12 @@ void GaussianMixModel::emission(const Real* obs, Real* probs, const int num) con
     }
 }
 
-void GaussianMixModel::score(const Real* obs, Real* probs, int num) const
-{
+void GaussianMixModel::score(const Real *obs, Real *probs, int num) const {
     const int K = n_components_;
     const int D = dim_;
     std::vector<Real> log_pdf_k(K);
     for (int i = 0; i < num; ++i) {
-        const Real* x = obs + i * D;
+        const Real *x = obs + i * D;
         this->loglikelihood(x, log_pdf_k.data());
         Real total_log_pdf = -std::numeric_limits<Real>::infinity();
         for (int k = 0; k < K; ++k) {
@@ -127,8 +136,7 @@ void GaussianMixModel::score(const Real* obs, Real* probs, int num) const
     }
 }
 
-void GaussianMixModel::reset()
-{
+void GaussianMixModel::reset() {
     std::fill(sum_k_gamma_.begin(), sum_k_gamma_.end(), 0.0);
     std::fill(sum_k_x_.begin(), sum_k_x_.end(), 0.0);
     std::fill(sum_k_xx_.begin(), sum_k_xx_.end(), 0.0);
@@ -160,16 +168,17 @@ void GaussianMixModel::update() {
             continue;
         }
         const Real inv_gamma = 1.0 / gamma_k;
-        Real* mean = means_.data() + k * D;
-        const Real* sum_x = sum_k_x_.data() + k * D;
-        const Real* sum_xx = sum_k_xx_.data() + k * D * D;
+        Real *mean = means_.data() + k * D;
+        const Real *sum_x = sum_k_x_.data() + k * D;
+        const Real *sum_xx = sum_k_xx_.data() + k * D * D;
 
         for (int d = 0; d < D; ++d) {
             mean[d] = sum_x[d] * inv_gamma;
         }
         for (int r = 0; r < D; ++r) {
             for (int c = 0; c < D; ++c) {
-                const Real second_moment = 0.5 * (sum_xx[r * D + c] * inv_gamma) + 0.5 * (sum_xx[c * D + r] * inv_gamma);
+                const Real second_moment =
+                        0.5 * (sum_xx[r * D + c] * inv_gamma) + 0.5 * (sum_xx[c * D + r] * inv_gamma);
                 cov_new[r * D + c] = second_moment - mean[r] * mean[c];
             }
             cov_new[r * D + r] += MINVAL;
@@ -184,13 +193,13 @@ void GaussianMixModel::update() {
     return;
 };
 
-void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
+void GaussianMixModel::update(GaussianMixModel **em_list, const int size) {
     if (size <= 0) {
         return;
     }
     const int D = em_list[0]->dim_;
     const int K = em_list[0]->n_components_;
-    std::vector<Real> cov_new(K* D * D, 0.0);
+    std::vector<Real> cov_new(K * D * D, 0.0);
     std::vector<Real> L_new(K * D * D, 0.0);
     std::vector<Real> gamma_all(size, 0.0);
     std::vector<Real> gamma_all_k(K, 0.0);
@@ -198,7 +207,7 @@ void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
     std::vector<Real> sum_xx(K * D * D, 0.0);
 
     for (int i = 0; i < size; ++i) {
-        GaussianMixModel* em = em_list[i];
+        GaussianMixModel *em = em_list[i];
         if (em->frozen_) {
             continue;
         }
@@ -212,7 +221,8 @@ void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
             const int koff = k * D * D;
             for (int r = 0; r < D; ++r) {
                 for (int c = 0; c < D; ++c) {
-                    sum_xx[koff + r * D + c] += em->sum_k_xx_[koff + r * D + c] - (em->sum_k_x_[k * D + r] / gamma_k) * em->sum_k_x_[k * D + c];
+                    sum_xx[koff + r * D + c] += em->sum_k_xx_[koff + r * D + c] -
+                                                (em->sum_k_x_[k * D + r] / gamma_k) * em->sum_k_x_[k * D + c];
                 }
             }
         }
@@ -223,7 +233,8 @@ void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
             const Real gamma_all_k_inv = 1.0 / gamma_all_k[k];
             for (int r = 0; r < D; ++r) {
                 for (int c = 0; c < D; ++c) {
-                    cov_new[koff + r * D + c] = (0.5 * sum_xx[koff + r * D + c] + 0.5 * sum_xx[koff + c * D + r]) * gamma_all_k_inv;
+                    cov_new[koff + r * D + c] =
+                            (0.5 * sum_xx[koff + r * D + c] + 0.5 * sum_xx[koff + c * D + r]) * gamma_all_k_inv;
                 }
                 cov_new[koff + r * D + r] += MINVAL;
             }
@@ -233,15 +244,14 @@ void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
         const int koff = k * D * D;
         const bool cov_valid = (gamma_all_k[k] > 0.0) && computeCholesky(cov_new.data() + koff, L_new.data() + koff, D);
         for (int i = 0; i < size; ++i) {
-            GaussianMixModel* em = em_list[i];
+            GaussianMixModel *em = em_list[i];
             if (em->frozen_) {
                 continue;
             }
             const Real gamma_k = em->sum_k_gamma_[k];
             if (gamma_k > 0.0) {
                 for (int d = 0; d < D; ++d) {
-                    em->means_[k * D + d] =
-                        em->sum_k_x_[k * D + d] / gamma_k;
+                    em->means_[k * D + d] = em->sum_k_x_[k * D + d] / gamma_k;
                 }
             }
             if (cov_valid) {
@@ -256,13 +266,13 @@ void GaussianMixModel::update(GaussianMixModel** em_list, const int size) {
         }
     }
     for (int i = 0; i < size; ++i) {
-        GaussianMixModel* em = em_list[i];
+        GaussianMixModel *em = em_list[i];
         em->reset();
     }
     return;
 };
 
-void GaussianMixModel::accumulate(const Real* x_ptr, const Real* gamma, const int num) {
+void GaussianMixModel::accumulate(const Real *x_ptr, const Real *gamma, const int num) {
     if (frozen_) {
         return;
     }
@@ -275,17 +285,17 @@ void GaussianMixModel::accumulate(const Real* x_ptr, const Real* gamma, const in
         if (g_i == NEGINF) {
             continue;
         }
-        const Real* x_i = x_ptr + i * D;
+        const Real *x_i = x_ptr + i * D;
         this->loglikelihood(x_i, scores.data());
         log_normalize(scores.data(), scores.size());
         for (int k = 0; k < K; ++k) {
             double r_ik = std::exp(g_i + scores[k]);
             sum_k_gamma_[k] += r_ik;
-            Real* sum_x_k = sum_k_x_.data() + k * D;
+            Real *sum_x_k = sum_k_x_.data() + k * D;
             for (int d = 0; d < D; ++d) {
                 sum_x_k[d] += r_ik * x_i[d];
             }
-            Real* sum_xx_k = sum_k_xx_.data() + k * (D * D);
+            Real *sum_xx_k = sum_k_xx_.data() + k * (D * D);
             for (int r = 0; r < D; ++r) {
                 for (int c = 0; c < D; ++c) {
                     sum_xx_k[r * D + c] += r_ik * x_i[r] * x_i[c];
@@ -313,13 +323,12 @@ std::vector<Real> GaussianMixModel::save() {
     return res;
 }
 
-void GaussianMixModel::setValues(const Real* values, int n)
-{
+void GaussianMixModel::setValues(const Real *values, int n) {
     if (const int total_size = n_components_ * (dim_ * dim_ + dim_ + 1); n != total_size) {
         throw std::runtime_error("GaussianMixModel::setValues(), length n not match with peak number");
     }
     for (int k = 0; k < n_components_; ++k) {
-        const Real* data = values + k * (dim_ * dim_ + dim_ + 1);
+        const Real *data = values + k * (dim_ * dim_ + dim_ + 1);
         log_weights_[k] = std::log(data[0]);
         for (int d = 0; d < dim_; ++d) {
             means_[k * dim_ + d] = data[d + 1];
@@ -330,8 +339,8 @@ void GaussianMixModel::setValues(const Real* values, int n)
             }
         }
 
-        Real* chol_ptr = chol_cov_.data() + k * (dim_ * dim_);
-        Real* cov_ptr = vars_.data() + k * (dim_ * dim_);
+        Real *chol_ptr = chol_cov_.data() + k * (dim_ * dim_);
+        Real *cov_ptr = vars_.data() + k * (dim_ * dim_);
         computeCholesky(cov_ptr, chol_ptr, dim_);
     }
 }

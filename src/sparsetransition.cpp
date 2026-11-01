@@ -5,17 +5,14 @@
  *  License: MIT
  */
 #include "sparsetransition.h"
-#include "mymath.hpp"
 #include <algorithm>
-Real SparseTransition::transition(const int i, const int j) const
-{
+#include "mymath.hpp"
+Real SparseTransition::transition(const int i, const int j) const {
     int start = ptr_csr[i];
     int end = ptr_csr[i + 1];
     Real res = NEGINF;
-    for (int col = start; col < end; ++col)
-    {
-        if (indices_csr[col] == j)
-        {
+    for (int col = start; col < end; ++col) {
+        if (indices_csr[col] == j) {
             res = val_csr[col];
             break;
         }
@@ -45,10 +42,10 @@ SparseVectorView SparseTransition::get_col(const int j) {
     return result;
 }
 
-void SparseTransition::mulMV(const SparseVectorView& idata, Real* odata) const {
+void SparseTransition::mulMV(const SparseVectorView &idata, Real *odata) const {
     std::fill_n(odata, dim_, NEGINF);
     for (int j = 0; j < idata.size; ++j) {
-        const int col= idata.indices[j];
+        const int col = idata.indices[j];
         const int start = ptr_csc[col];
         const int end = ptr_csc[col + 1];
         if (start == end) {
@@ -60,7 +57,7 @@ void SparseTransition::mulMV(const SparseVectorView& idata, Real* odata) const {
         }
     }
 }
-void SparseTransition::mulVM(const SparseVectorView& idata, Real* odata) const {
+void SparseTransition::mulVM(const SparseVectorView &idata, Real *odata) const {
     std::fill_n(odata, dim_, NEGINF);
     for (int i = 0; i < idata.size; ++i) {
         const int row = idata.indices[i];
@@ -76,7 +73,7 @@ void SparseTransition::mulVM(const SparseVectorView& idata, Real* odata) const {
     }
 }
 
-void SparseTransition::accumulate(const Real* idata, const int n) {
+void SparseTransition::accumulate(const Real *idata, const int n) {
     std::vector<Real> tmp(n);
     for (size_t i = 0; i < num_; ++i) {
         for (size_t j = 0; j < n; ++j) {
@@ -86,7 +83,7 @@ void SparseTransition::accumulate(const Real* idata, const int n) {
     }
 }
 
-void SparseTransition::expectation(const SparseVectorView& alpha, const SparseVectorView& beta, Real* odata) const {
+void SparseTransition::expectation(const SparseVectorView &alpha, const SparseVectorView &beta, Real *odata) const {
     thread_local std::vector<Real> tmp;
     thread_local std::vector<int> tmp_indices;
     tmp.clear();
@@ -124,18 +121,15 @@ void SparseTransition::expectation(const SparseVectorView& alpha, const SparseVe
     }
 }
 
-void SparseTransition::normalize()
-{
-    for (int i = 0; i < dim_; ++i)
-    {
+void SparseTransition::normalize() {
+    for (int i = 0; i < dim_; ++i) {
         const int start = ptr_csr[i];
         const int end = ptr_csr[i + 1];
         if (end - start > 0) {
             log_normalize(&val_csr[start], end - start);
         }
     }
-    for (int i = 0; i < num_; ++i)
-    {
+    for (int i = 0; i < num_; ++i) {
         val_csc[csr_csc_map[i]] = val_csr[i];
     }
 }
@@ -159,10 +153,11 @@ void SparseTransition::update() {
     std::fill(cache_.begin(), cache_.end(), NEGINF);
 }
 
-void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& parent_id, SparseTransition& out, std::vector<int>& parent_edge) const {
+void SparseTransition::ref(const AdjList<int> &ref, const std::vector<int> &parent_id, SparseTransition &out,
+                           std::vector<int> &parent_edge) const {
     const int dim = ref.size();
     int nnz = 0;
-    for (const auto& i : ref) {
+    for (const auto &i: ref) {
         nnz += i.size();
     }
     out.indices_csr.clear();
@@ -174,7 +169,7 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
 
     auto find_edge = [&](int src, int dst) -> int {
         const auto first = indices_csr.begin() + ptr_csr[src];
-        const auto last  = indices_csr.begin() + ptr_csr[src + 1];
+        const auto last = indices_csr.begin() + ptr_csr[src + 1];
         const auto it = std::lower_bound(first, last, dst);
         if (it == last || *it != dst) {
             return -1;
@@ -200,7 +195,7 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
     out.num_ = parent_edge.size();
     out.ptr_csr[dim] = out.num_;
     out.ptr_csc.assign(dim + 1, 0);
-    for (int target : out.indices_csr) {
+    for (int target: out.indices_csr) {
         ++out.ptr_csc[target + 1];
     }
     for (int j = 0; j < dim; ++j) {
@@ -210,8 +205,7 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
     out.val_csc.resize(out.num_);
     out.csr_csc_map.resize(out.num_);
     for (int source = 0; source < dim; ++source) {
-        for (int e = out.ptr_csr[source];
-            e < out.ptr_csr[source + 1]; ++e) {
+        for (int e = out.ptr_csr[source]; e < out.ptr_csr[source + 1]; ++e) {
             const int target = out.indices_csr[e];
             const int dst = out.ptr_csc[target]++;
             out.indices_csc[dst] = source;
@@ -227,19 +221,20 @@ void SparseTransition::ref(const AdjList<int> & ref, const std::vector<int>& par
     return;
 }
 
-void SparseTransition::accumulate_ref(const SparseTransition* other, const std::vector<int>& parent_edge) {
-    if (other == this) return;
-    if (other->num_ != parent_edge.size()) return;
+void SparseTransition::accumulate_ref(const SparseTransition *other, const std::vector<int> &parent_edge) {
+    if (other == this)
+        return;
+    if (other->num_ != parent_edge.size())
+        return;
     for (size_t e = 0; e < parent_edge.size(); ++e) {
         const int p = parent_edge[e];
         cache_[p] = logsumexp2x(cache_[p], other->cache_[e]);
     }
 }
 
-void SparseTransition::save(int* x, int* y, Real* val) const {
+void SparseTransition::save(int *x, int *y, Real *val) const {
     int icol = 0;
-    for (size_t i = 0; i < num_; ++i)
-    {
+    for (size_t i = 0; i < num_; ++i) {
         y[i] = indices_csr[i];
         val[i] = std::exp(val_csr[i]);
         while (i >= ptr_csr[icol + 1] && icol < dim_)
@@ -248,8 +243,7 @@ void SparseTransition::save(int* x, int* y, Real* val) const {
     }
 }
 
-void SparseTransition::fill(const int* x, const int* y, const Real* val, const int num, const int dim)
-{
+void SparseTransition::fill(const int *x, const int *y, const Real *val, const int num, const int dim) {
     dim_ = dim;
     num_ = num;
     val_csr.assign(num, 0);
@@ -266,13 +260,11 @@ void SparseTransition::fill(const int* x, const int* y, const Real* val, const i
     for (int i = 0; i < num; ++i) {
         idx[i] = i;
     }
-    std::sort(idx.begin(), idx.end(),
-        [&](size_t i, size_t j)
-        {
-            if (x[i] != x[j])
-                return x[i] < x[j];
-            return y[i] < y[j];
-        });
+    std::sort(idx.begin(), idx.end(), [&](size_t i, size_t j) {
+        if (x[i] != x[j])
+            return x[i] < x[j];
+        return y[i] < y[j];
+    });
     for (int i = 0; i < num; ++i) {
         val_csr[i] = std::log(val[idx[i]]);
         x_sort[i] = x[idx[i]];
@@ -286,15 +278,12 @@ void SparseTransition::fill(const int* x, const int* y, const Real* val, const i
     for (int i = 0; i < num; ++i) {
         idx[i] = i;
     }
-    std::sort(idx.begin(), idx.end(),
-        [&](size_t i, size_t j)
-        {
-            if (indices_csr[i] != indices_csr[j])
-                return indices_csr[i] < indices_csr[j];
-            return x_sort[i] < x_sort[j];
-        });
-    for (int i = 0; i < num; ++i)
-    {
+    std::sort(idx.begin(), idx.end(), [&](size_t i, size_t j) {
+        if (indices_csr[i] != indices_csr[j])
+            return indices_csr[i] < indices_csr[j];
+        return x_sort[i] < x_sort[j];
+    });
+    for (int i = 0; i < num; ++i) {
         val_csc[i] = val_csr[idx[i]];
         indices_csc[i] = x_sort[idx[i]];
         ptr_csc[indices_csr[idx[i]] + 1]++;
@@ -306,15 +295,17 @@ void SparseTransition::fill(const int* x, const int* y, const Real* val, const i
     normalize();
 }
 
-void InitialState::accumulate_ref(const InitialState* other, const std::vector<int>& parent_edge) {
-    if (other == this) return;
-    if (other->prob.size() != parent_edge.size()) return;
+void InitialState::accumulate_ref(const InitialState *other, const std::vector<int> &parent_edge) {
+    if (other == this)
+        return;
+    if (other->prob.size() != parent_edge.size())
+        return;
     for (int i = 0; i < other->cache_.size(); ++i) {
         this->cache_[parent_edge[i]] = logsumexp2x(this->cache_[parent_edge[i]], other->cache_[i]);
     }
 }
 
-void InitialState::accumulate(const SparseVectorView& vec) {
+void InitialState::accumulate(const SparseVectorView &vec) {
     for (int i = 0; i < vec.size; ++i) {
         this->cache_[vec.indices[i]] = logsumexp2x(this->cache_[vec.indices[i]], vec.data[i]);
     }

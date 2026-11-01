@@ -1,22 +1,21 @@
 #include "hmm_gmm.h"
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <string>
+#include "cusum.hpp"
 #include "fileio.h"
 #include "gaussianmixmodel1d.h"
 #include "hmm.h"
+#include "json.hpp"
 #include "model.h"
 #include "mymath.hpp"
+#include "segment.h"
 #include "signalmath.hpp"
 #include "sparsetransition.h"
-#include "segment.h"
-#include "cusum.hpp"
-#include "json.hpp"
-#include <fstream>
-#include <string>
-#include <iostream>
-#include <iomanip>
 
-void StepFitHMMGMM::clear()
-{
-    for (auto& pair : _kmer_map) {
+void StepFitHMMGMM::clear() {
+    for (auto &pair: _kmer_map) {
         delete pair.second;
         pair.second = nullptr;
     }
@@ -25,7 +24,7 @@ void StepFitHMMGMM::clear()
     _id_to_base.clear();
 }
 
-void StepFitHMMGMM::loadModel(const std::string& fn_json) {
+void StepFitHMMGMM::loadModel(const std::string &fn_json) {
     clear();
     _fn_src_json = fn_json;
     std::ifstream file(fn_json);
@@ -36,13 +35,13 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     nlohmann::json data;
     file >> data;
     file.close();
-    //read emission model
-    for (auto& [key, val] : data["emission"].items()) {
+    // read emission model
+    for (auto &[key, val]: data["emission"].items()) {
         const int peak = val["peak"];
         _data_dim = val["dim"];
         const bool frozen = val["frozen"];
         std::vector<Real> params = val["params"];
-        GaussianMixModel1D* em = new GaussianMixModel1D(peak, frozen);
+        GaussianMixModel1D *em = new GaussianMixModel1D(peak, frozen);
         if (params.size() > 0) {
             em->setValues(params.data(), params.size());
         }
@@ -52,19 +51,19 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     // get group length
     _state_number = data["nodes"].size();
     int group_size = 0;
-    for (auto& j_node : data["nodes"]) {
+    for (auto &j_node: data["nodes"]) {
         const int parent_id = j_node["group_id"];
         const int id = j_node["id"];
         if (parent_id + 1 > group_size) {
             group_size = parent_id + 1;
         }
     }
-    //set sequence map
+    // set sequence map
     _group_state = std::vector<std::vector<int>>(group_size);
     // build node
     _id_to_base.assign(_state_number, '\0');
-    std::vector<EmissionModel*> emissions(_state_number);
-    for (auto& j_node : data["nodes"]) {
+    std::vector<EmissionModel *> emissions(_state_number);
+    for (auto &j_node: data["nodes"]) {
         const int id = j_node["id"];
         std::string kmer = j_node["kmer"];
         _id_to_base[id] = kmer[kmer.size() / 2];
@@ -75,7 +74,7 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
         }
     }
 
-    for (auto& node_ids : _group_state) {
+    for (auto &node_ids: _group_state) {
         std::sort(node_ids.begin(), node_ids.end());
     }
     _hmm_model.emissions = emissions;
@@ -86,12 +85,12 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     std::vector<Real> coo_val;
     std::vector<int> coo_x;
     std::vector<int> coo_y;
-    auto& edges = data["links"];
+    auto &edges = data["links"];
     size_t num_edges = edges.size();
     coo_x.reserve(num_edges);
     coo_y.reserve(num_edges);
     coo_val.reserve(num_edges);
-    for (auto& edge : edges) {
+    for (auto &edge: edges) {
         const int source = edge["source"];
         const int target = edge["target"];
         const Real prob = edge["prob"];
@@ -104,14 +103,14 @@ void StepFitHMMGMM::loadModel(const std::string& fn_json) {
     return;
 }
 
-void StepFitHMMGMM::saveModel(const std::string& fn_json) const {
+void StepFitHMMGMM::saveModel(const std::string &fn_json) const {
     std::ifstream input_file(_fn_src_json);
     nlohmann::json data;
     input_file >> data;
     input_file.close();
 
     nlohmann::json emission_table = nlohmann::json::object();
-    for (auto const& [key, em_ptr] : _kmer_map) {
+    for (auto const &[key, em_ptr]: _kmer_map) {
         std::vector<Real> params = em_ptr->save();
         data["emission"][key]["params"] = params;
         data["emission"][key]["coverage"] = em_ptr->coverage();
@@ -138,14 +137,8 @@ void StepFitHMMGMM::saveModel(const std::string& fn_json) const {
     output_file << std::setw(4) << data;
 }
 
-void StepFitHMMGMM::train(
-    const std::string& fn_data,
-    const int batch,
-    const int max_iter,
-    const int sampling,
-    const HMMMethod& method,
-    const int max_band)
-{
+void StepFitHMMGMM::train(const std::string &fn_data, const int batch, const int max_iter, const int sampling,
+                          const HMMMethod &method, const int max_band) {
     ReadsFile readsfile;
     readsfile.load(fn_data, false);
     Real resi = 0.0;
@@ -153,7 +146,7 @@ void StepFitHMMGMM::train(
     for (int iter = 0; iter < max_iter; ++iter) {
         int count = 0;
         std::vector<Read> tags = readsfile.readChunk(batch);
-        while(tags.size() > 0) {
+        while (tags.size() > 0) {
             std::vector<std::vector<Real>> datas;
             std::vector<std::vector<int>> mvs;
             std::vector<HMMModel> refs;
@@ -170,7 +163,9 @@ void StepFitHMMGMM::train(
             _hmm_solver.EM_step(refs, datas, _data_dim, method, adj_lists);
             count++;
             tags = readsfile.readChunk(batch);
-            if (sampling > 0 && count > sampling) {break;}
+            if (sampling > 0 && count > sampling) {
+                break;
+            }
         }
         readsfile.reset();
         Real prob = _hmm_solver.update(method);
@@ -181,13 +176,9 @@ void StepFitHMMGMM::train(
     }
 }
 
-void StepFitHMMGMM::infer(
-    const std::string& fn_data,
-    const int batch,
-    const HMMMethod& method,
-    const int beam,
-    const std::string& fn_out) {
-    for (const auto& [key, value] : _kmer_map) {
+void StepFitHMMGMM::infer(const std::string &fn_data, const int batch, const HMMMethod &method, const int beam,
+                          const std::string &fn_out) {
+    for (const auto &[key, value]: _kmer_map) {
         if (key.find('S') != std::string::npos) {
             value->disable(200);
         }
@@ -197,11 +188,11 @@ void StepFitHMMGMM::infer(
     ReadsFile readsfile;
     readsfile.load(fn_data, true);
     std::vector<Read> tags = readsfile.readChunk(batch);
-    while(tags.size() > 0) {
+    while (tags.size() > 0) {
         std::vector<std::vector<Real>> datas;
         std::vector<std::vector<int>> mvs;
         std::vector<AdjList<int>> adj_lists;
-        for (auto tag : tags) {
+        for (auto tag: tags) {
             datas.push_back(tag.data);
             std::vector<int> mv = tag.mv;
             mvs.push_back(mv);
@@ -210,7 +201,7 @@ void StepFitHMMGMM::infer(
         _hmm_solver.infer(datas, _data_dim, mvs, adj_lists);
         for (int i = 0; i < mvs.size(); ++i) {
             tags[i].mv = mvs[i];
-            const auto& path = mvs[i];
+            const auto &path = mvs[i];
 
             size_t s_count = 0;
             size_t t_count = 0;
@@ -233,7 +224,7 @@ void StepFitHMMGMM::infer(
     }
 }
 
-HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv, const bool start_fix) {
+HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int> &mv, const bool start_fix) {
     HMMModel subgraph;
     // compute group id, or sequence id list
     std::vector<std::vector<int>> group_local_ids;
@@ -243,7 +234,7 @@ HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv, const bool 
             continue;
         }
         group_local_ids.push_back({});
-        for (auto& j: _group_state[mv[i]]) {
+        for (auto &j: _group_state[mv[i]]) {
             group_local_ids.back().push_back(subgraph.parent_id.size());
             subgraph.emissions.push_back(_hmm_model.emissions[j]);
             subgraph.parent_id.push_back(j);
@@ -253,26 +244,27 @@ HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv, const bool 
     AdjList<int> adj_lists;
     adj_lists.reserve(total_node);
     for (int i = 0; i < group_local_ids.size(); ++i) {
-        for (auto& j: group_local_ids[i]) {
+        for (auto &j: group_local_ids[i]) {
             adj_lists.push_back({j});
             if (j + 1 < total_node) {
                 adj_lists.back().push_back(j + 1);
             }
             if (i < group_local_ids.size() - 1) {
-                for (auto& k: group_local_ids[i + 1]) {
+                for (auto &k: group_local_ids[i + 1]) {
                     adj_lists.back().push_back(k);
                 }
             }
             std::sort(adj_lists.back().begin(), adj_lists.back().end());
-            adj_lists.back().erase(std::unique(adj_lists.back().begin(), adj_lists.back().end()), adj_lists.back().end());
+            adj_lists.back().erase(std::unique(adj_lists.back().begin(), adj_lists.back().end()),
+                                   adj_lists.back().end());
         }
     }
     _hmm_model.transition.ref(adj_lists, subgraph.parent_id, subgraph.transition, subgraph.parent_edge);
     auto init_state = std::vector<Real>(total_node, NEGINF);
     if (start_fix) {
-        const auto& starts = group_local_ids.front();
+        const auto &starts = group_local_ids.front();
         const Real log_p = -std::log(static_cast<Real>(starts.size()));
-        for (int state : starts) {
+        for (int state: starts) {
             init_state[state] = log_p;
         }
     } else {
@@ -285,7 +277,7 @@ HMMModel StepFitHMMGMM::generateRefGraph(const std::vector<int>& mv, const bool 
     return subgraph;
 }
 
-AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const int max_band, const HMMMethod& method) {
+AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int> &mv, const int max_band, const HMMMethod &method) {
     const int data_length = mv.size();
     const int half_band = max_band / 2;
     std::vector<std::vector<int>> group_ids;
@@ -303,7 +295,7 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
     const int sequence_length = group_ids.size();
     AdjList<int> adj_list(data_length);
     int j = 0;
-    for (int i = 0; i < data_length; ) {
+    for (int i = 0; i < data_length;) {
         int next = i + 1;
         while (next < data_length && mv[next] == mv[i]) {
             ++next;
@@ -313,12 +305,10 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
         if (method.start_fix && j == 0) {
             start = j;
             end = j;
-        }
-        else if (method.end_fix && j == sequence_length - 1) {
+        } else if (method.end_fix && j == sequence_length - 1) {
             start = j;
             end = j;
-        }
-        else {
+        } else {
             start = std::clamp(j - half_band, 0, sequence_length - 1);
             end = std::clamp(j + half_band, 0, sequence_length - 1);
         }
@@ -329,7 +319,7 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
         }
         adj_list[i].reserve(count);
         for (int k = start; k <= end; ++k) {
-            for (int val : group_ids[k]) {
+            for (int val: group_ids[k]) {
                 adj_list[i].push_back(method.sub_graph ? val : parent[val]);
             }
         }
@@ -351,11 +341,9 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
 }
 
 
-std::vector<Real> StepFitHMMGMM::likelihood(
-    const std::vector<std::vector<Real>>& datas,
-    const std::vector<std::vector<int>>& mvs,
-    const HMMMethod& method,
-    const int max_band) {
+std::vector<Real> StepFitHMMGMM::likelihood(const std::vector<std::vector<Real>> &datas,
+                                            const std::vector<std::vector<int>> &mvs, const HMMMethod &method,
+                                            const int max_band) {
     std::vector<HMMModel> refs;
     std::vector<AdjList<int>> adj_lists;
     for (int i = 0; i < datas.size(); ++i) {

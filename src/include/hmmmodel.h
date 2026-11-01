@@ -18,7 +18,7 @@ struct HMMMethod {
 };
 
 struct HMMModel {
-    std::vector<EmissionModel*> emissions;
+    std::vector<EmissionModel *> emissions;
     SparseTransition transition;
     InitialState initials;
     std::vector<int> parent_id;

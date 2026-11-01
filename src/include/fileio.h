@@ -1,9 +1,9 @@
 #pragma once
-#include "variable.h"
-#include <string>
-#include <vector>
-#include <unordered_map>
 #include <fstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "variable.h"
 
 struct Read {
     int index;
@@ -14,13 +14,12 @@ struct Read {
     std::vector<char> seq;
 };
 
-std::string readFA(const std::string& fn, const std::string& target_chrom);
-class ReadsFile
-{
+std::string readFA(const std::string &fn, const std::string &target_chrom);
+class ReadsFile {
 public:
-    ReadsFile(){};
-    void load(const std::string& fn, bool shuffle);
-    const int size () const {return _uuids.size();};
+    ReadsFile() {};
+    void load(const std::string &fn, bool shuffle);
+    const int size() const { return _uuids.size(); };
     Read read(const int i);
     std::vector<Read> readChunk(const int batch);
     void close() {
@@ -35,13 +34,11 @@ public:
         _random_idx.clear();
         _cur_id = 0;
     }
-    void reset() {
-        _cur_id = 0;
-    }
-    static void save(const std::string& fn, const std::vector<Read>& read_datas);
+    void reset() { _cur_id = 0; }
+    static void save(const std::string &fn, const std::vector<Read> &read_datas);
 
 private:
-    static std::vector<char> decompress(const char* data, size_t n);
+    static std::vector<char> decompress(const char *data, size_t n);
     std::vector<std::string> _uuids;
     std::vector<std::string> _chroms;
     std::string _filename;

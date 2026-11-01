@@ -5,14 +5,14 @@
  *  License: MIT
  */
 #include "hmm.h"
-#include "mymath.hpp"
-#include "sparsematrix.h"
-#include "signalmath.hpp"
-#include <unordered_set>
-#include <unordered_map>
 #include <exception>
 #include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
 #include "gaussianmixmodel1d.h"
+#include "mymath.hpp"
+#include "signalmath.hpp"
+#include "sparsematrix.h"
 #include "sparsetransition.h"
 
 namespace {
@@ -23,23 +23,23 @@ namespace {
     };
 } // namespace
 
-Real HMM::update(const HMMMethod& method) {
+Real HMM::update(const HMMMethod &method) {
     if (method.emission) {
-        std::unordered_set<EmissionModel*> seen;
-        std::vector<EmissionModel*> unique_emit;
-        for (auto* model : _hmm_model->emissions) {
+        std::unordered_set<EmissionModel *> seen;
+        std::vector<EmissionModel *> unique_emit;
+        for (auto *model: _hmm_model->emissions) {
             if (seen.insert(model).second) {
                 unique_emit.push_back(model);
             }
         }
         if (method.shared_cov) {
-            std::vector<GaussianMixModel1D*> em_list;
-            for (auto* model : unique_emit) {
-                em_list.push_back(dynamic_cast<GaussianMixModel1D*>(model));
+            std::vector<GaussianMixModel1D *> em_list;
+            for (auto *model: unique_emit) {
+                em_list.push_back(dynamic_cast<GaussianMixModel1D *>(model));
             }
             GaussianMixModel1D::update(em_list.data(), static_cast<int>(em_list.size()));
         } else {
-            for (auto* model : unique_emit) {
+            for (auto *model: unique_emit) {
                 model->update();
             }
         }
@@ -55,7 +55,8 @@ Real HMM::update(const HMMMethod& method) {
     return res;
 }
 
-void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim, std::vector<std::vector<int>>& labels, const int beam_width) {
+void HMM::infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
+                const int beam_width) {
 #pragma omp parallel for
     for (int i = 0; i < datas.size(); i++) {
         const int data_size = datas[i].size() / data_dim;
@@ -66,22 +67,22 @@ void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim,
     }
 }
 
-void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim, const HMMMethod& method, const std::vector<AdjList<int>> &adj_lists) {
+void HMM::EM_step(std::vector<HMMModel> &hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim,
+                  const HMMMethod &method, const std::vector<AdjList<int>> &adj_lists) {
     const int nbatch = datas.size();
     std::vector<std::vector<Real>> epsilons;
     std::vector<MixMatrix> gammas;
     gammas.reserve(nbatch);
     epsilons.reserve(nbatch);
-    std::vector<SparseTransition*> transits(nbatch);
-    std::vector<EmissionList*> emissions(nbatch);
-    std::vector<InitialState*> initials(nbatch);
+    std::vector<SparseTransition *> transits(nbatch);
+    std::vector<EmissionList *> emissions(nbatch);
+    std::vector<InitialState *> initials(nbatch);
     for (int t = 0; t < nbatch; ++t) {
         if (method.sub_graph) {
             transits[t] = &(hmmmodel[t].transition);
             emissions[t] = &(hmmmodel[t].emissions);
             initials[t] = &(hmmmodel[t].initials);
-        }
-        else {
+        } else {
             transits[t] = &(_hmm_model->transition);
             emissions[t] = &(_hmm_model->emissions);
             initials[t] = &(_hmm_model->initials);
@@ -92,17 +93,17 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
         epsilons.emplace_back(coo_num, NEGINF);
     }
     Real total_residual = 0;
-    //E-step
+    // E-step
 #pragma omp parallel for reduction(+ : total_residual)
     for (int i = 0; i < datas.size(); ++i) {
-        const SparseTransition& transit = *(transits[i]);
-        const EmissionList& emission_list = *(emissions[i]);
-        const InitialState& initial_state = *(initials[i]);
+        const SparseTransition &transit = *(transits[i]);
+        const EmissionList &emission_list = *(emissions[i]);
+        const InitialState &initial_state = *(initials[i]);
         const int state = transit.num_states();
-        const Real* data = datas[i].data();
+        const Real *data = datas[i].data();
         const int data_size = datas[i].size() / data_dim;
-        MixMatrix& gamma = gammas[i];
-        Real* epsilon = nullptr;
+        MixMatrix &gamma = gammas[i];
+        Real *epsilon = nullptr;
         if (method.transition) {
             epsilon = epsilons[i].data();
         }
@@ -132,7 +133,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
             alpha.add(dense_collector.data());
             coeff[t] = log_normalize(alpha.data, alpha.size);
         }
-        //backward
+        // backward
         beta = emit_prob.get_row(data_size - 1);
         std::fill_n(beta.data, beta.size, 0.0);
         for (int t = data_size - 2; t >= 0; --t) {
@@ -152,7 +153,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
             log_normalize(alpha.data, alpha.size);
         }
         Real residual = 0;
-        for(int t = 0; t < data_size; t++) {
+        for (int t = 0; t < data_size; t++) {
             residual += coeff[t] / data_size;
         }
         total_residual += residual;
@@ -173,32 +174,31 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
             data_all.insert(data_all.end(), datas[i].begin(), datas[i].end());
             gammas[i].transpose();
         }
-        std::unordered_map<EmissionModel*, std::vector<std::pair<int , int>>> seen;
-        std::vector<EmissionModel*> unique_key;
-        std::vector<std::vector<std::pair<int , int>>> unique_value;
+        std::unordered_map<EmissionModel *, std::vector<std::pair<int, int>>> seen;
+        std::vector<EmissionModel *> unique_key;
+        std::vector<std::vector<std::pair<int, int>>> unique_value;
         if (method.sub_graph) {
             for (int i = 0; i < nbatch; ++i) {
                 for (int j = 0; j < hmmmodel[i].emissions.size(); ++j) {
-                    EmissionModel* em = hmmmodel[i].emissions[j];
+                    EmissionModel *em = hmmmodel[i].emissions[j];
                     if (seen.find(em) == seen.end()) {
-                        seen[em] = std::vector<std::pair<int , int>>({});
+                        seen[em] = std::vector<std::pair<int, int>>({});
                     }
                     seen[em].push_back({i, j});
                 }
             }
-        }
-        else {
+        } else {
             for (int j = 0; j < _hmm_model->emissions.size(); ++j) {
-                EmissionModel* em = _hmm_model->emissions[j];
+                EmissionModel *em = _hmm_model->emissions[j];
                 if (seen.find(em) == seen.end()) {
-                    seen[em] = std::vector<std::pair<int , int>>({});
+                    seen[em] = std::vector<std::pair<int, int>>({});
                 }
                 for (int i = 0; i < nbatch; ++i) {
                     seen[em].push_back({i, j});
                 }
             }
         }
-        for (const auto& [key, value] : seen) {
+        for (const auto &[key, value]: seen) {
             unique_key.emplace_back(key);
             unique_value.emplace_back(value);
         }
@@ -212,7 +212,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
 #pragma omp parallel for
         for (int k = 0; k < unique_key.size(); ++k) {
             std::vector weights(total_frames, NEGINF);
-            for (const auto& entry : unique_value[k]) {
+            for (const auto &entry: unique_value[k]) {
                 const int frame_offset = frame_offsets[entry.first];
                 SparseVectorView vec = gammas[entry.first].get_row(entry.second);
                 if (vec.size == 0) {
@@ -240,7 +240,7 @@ void HMM::EM_step(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector
     }
 }
 
-Real HMM::beam_search(const Real* data, int* label, const int n, const int m, const int beam_width) {
+Real HMM::beam_search(const Real *data, int *label, const int n, const int m, const int beam_width) {
     const int states = _hmm_model->transition.num_states();
     if (n <= 0 || m <= 0 || states <= 0 || beam_width <= 0) {
         throw std::invalid_argument("viterbi: invalid dimensions or beam width");
@@ -256,7 +256,7 @@ Real HMM::beam_search(const Real* data, int* label, const int n, const int m, co
     std::vector<int> touched;
     touched.reserve(states);
 
-    auto better = [](const BeamNode& a, const BeamNode& b) {
+    auto better = [](const BeamNode &a, const BeamNode &b) {
         if (a.score != b.score) {
             return a.score > b.score;
         }
@@ -288,9 +288,9 @@ Real HMM::beam_search(const Real* data, int* label, const int n, const int m, co
     for (int t = 1; t < n; ++t) {
         candidates.clear();
         touched.clear();
-        const auto& previous = history[t - 1];
+        const auto &previous = history[t - 1];
         for (int p = 0; p < static_cast<int>(previous.size()); ++p) {
-            const BeamNode& node = previous[p];
+            const BeamNode &node = previous[p];
             const SparseVectorView edges = _hmm_model->transition.get_row(node.state);
             for (int e = 0; e < edges.size; ++e) {
                 const int target = edges.indices[e];
@@ -308,8 +308,8 @@ Real HMM::beam_search(const Real* data, int* label, const int n, const int m, co
                 }
             }
         }
-        const Real* observation = data + static_cast<size_t>(t) * m;
-        for (int target : touched) {
+        const Real *observation = data + static_cast<size_t>(t) * m;
+        for (int target: touched) {
             Real emission;
             _hmm_model->emissions[target]->emission(observation, &emission, 1);
             const Real score = best[target] + emission;
@@ -326,7 +326,7 @@ Real HMM::beam_search(const Real* data, int* label, const int n, const int m, co
         history[t].assign(candidates.begin(), candidates.end());
     }
 
-    const auto& last = history.back();
+    const auto &last = history.back();
     int index = 0;
     for (int k = 1; k < static_cast<int>(last.size()); ++k) {
         if (better(last[k], last[index])) {
@@ -335,13 +335,14 @@ Real HMM::beam_search(const Real* data, int* label, const int n, const int m, co
     }
     const Real score = last[index].score;
     for (int t = n - 1; t >= 0; --t) {
-        const BeamNode& node = history[t][index];
+        const BeamNode &node = history[t][index];
         label[t] = node.state;
         index = node.parent;
     }
     return score;
 }
-void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim, std::vector<std::vector<int>>& labels, const std::vector<AdjList<int>>& bands) {
+void HMM::infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
+                const std::vector<AdjList<int>> &bands) {
     labels.resize(datas.size());
 #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(datas.size()); ++i) {
@@ -350,12 +351,12 @@ void HMM::infer(const std::vector<std::vector<Real>>& datas, const int data_dim,
     }
 }
 
-Real HMM::viterbi(const Real* data, int* label, int n, int m, const AdjList<int>& band) {
+Real HMM::viterbi(const Real *data, int *label, int n, int m, const AdjList<int> &band) {
     std::vector<std::vector<BeamNode>> history(n);
     std::unordered_map<int, int> previous;
     for (int t = 0; t < n; ++t) {
-        auto& current = history[t];
-        for (int state : band[t]) {
+        auto &current = history[t];
+        for (int state: band[t]) {
             Real best = NEGINF;
             int parent = -1;
             if (t == 0) {
@@ -364,10 +365,12 @@ Real HMM::viterbi(const Real* data, int* label, int n, int m, const AdjList<int>
                 const auto incoming = _hmm_model->transition.get_col(state);
                 for (int e = 0; e < incoming.size; ++e) {
                     auto it = previous.find(incoming.indices[e]);
-                    if (it == previous.end()) continue;
-                    const auto& node = history[t - 1][it->second];
+                    if (it == previous.end())
+                        continue;
+                    const auto &node = history[t - 1][it->second];
                     const Real score = node.score + incoming.data[e];
-                    if (score > best || (std::isfinite(score) && score == best && (parent < 0 || node.state < history[t - 1][parent].state))) {
+                    if (score > best || (std::isfinite(score) && score == best &&
+                                         (parent < 0 || node.state < history[t - 1][parent].state))) {
                         best = score;
                         parent = it->second;
                     }
@@ -391,14 +394,15 @@ Real HMM::viterbi(const Real* data, int* label, int n, int m, const AdjList<int>
         }
     }
     int index = 0;
-    const auto& last = history.back();
+    const auto &last = history.back();
     for (int k = 1; k < static_cast<int>(last.size()); ++k)
-        if (last[k].score > last[index].score || (last[k].score == last[index].score && last[k].state < last[index].state)) {
+        if (last[k].score > last[index].score ||
+            (last[k].score == last[index].score && last[k].state < last[index].state)) {
             index = k;
         }
     const Real score = last[index].score;
     for (int t = n - 1; t >= 0; --t) {
-        const auto& node = history[t][index];
+        const auto &node = history[t][index];
         label[t] = node.state;
         index = node.parent;
     }
@@ -406,20 +410,21 @@ Real HMM::viterbi(const Real* data, int* label, int n, int m, const AdjList<int>
 }
 
 
-std::vector<Real> HMM::likelihood(std::vector<HMMModel>& hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim, const HMMMethod& method, const std::vector<AdjList<int>> &adj_lists) {
+std::vector<Real> HMM::likelihood(std::vector<HMMModel> &hmmmodel, const std::vector<std::vector<Real>> &datas,
+                                  const int data_dim, const HMMMethod &method,
+                                  const std::vector<AdjList<int>> &adj_lists) {
     const int nbatch = datas.size();
     std::vector<MixMatrix> gammas;
     gammas.reserve(nbatch);
-    std::vector<SparseTransition*> transits(nbatch);
-    std::vector<EmissionList*> emissions(nbatch);
-    std::vector<InitialState*> initials(nbatch);
+    std::vector<SparseTransition *> transits(nbatch);
+    std::vector<EmissionList *> emissions(nbatch);
+    std::vector<InitialState *> initials(nbatch);
     for (int t = 0; t < nbatch; ++t) {
         if (method.sub_graph) {
             transits[t] = &(hmmmodel[t].transition);
             emissions[t] = &(hmmmodel[t].emissions);
             initials[t] = &(hmmmodel[t].initials);
-        }
-        else {
+        } else {
             transits[t] = &(_hmm_model->transition);
             emissions[t] = &(_hmm_model->emissions);
             initials[t] = &(_hmm_model->initials);
@@ -430,13 +435,13 @@ std::vector<Real> HMM::likelihood(std::vector<HMMModel>& hmmmodel, const std::ve
     std::vector<Real> scores(nbatch, NEGINF);
 #pragma omp parallel for
     for (int i = 0; i < datas.size(); ++i) {
-        const SparseTransition& transit = *(transits[i]);
-        const EmissionList& emission_list = *(emissions[i]);
-        const InitialState& initial_state = *(initials[i]);
+        const SparseTransition &transit = *(transits[i]);
+        const EmissionList &emission_list = *(emissions[i]);
+        const InitialState &initial_state = *(initials[i]);
         const int state = transit.num_states();
-        const Real* data = datas[i].data();
+        const Real *data = datas[i].data();
         const int data_size = datas[i].size() / data_dim;
-        MixMatrix& gamma = gammas[i];
+        MixMatrix &gamma = gammas[i];
         SparseVectorView alpha_pre;
         SparseVectorView alpha;
         std::vector<Real> dense_collector(state);

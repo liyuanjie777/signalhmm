@@ -7,8 +7,7 @@
 #include "histogrammodel.h"
 #include "mymath.hpp"
 
-HistogramModel::HistogramModel(const Real* low_val, const Real* high_val, int* bins_num, int dim)
-{
+HistogramModel::HistogramModel(const Real *low_val, const Real *high_val, int *bins_num, int dim) {
     dim_ = dim;
     low_val_.resize(dim_);
     high_val_.resize(dim_);
@@ -19,8 +18,7 @@ HistogramModel::HistogramModel(const Real* low_val, const Real* high_val, int* b
     memcpy(high_val_.data(), high_val, sizeof(Real) * dim_);
     memcpy(bins_.data(), bins_num, sizeof(int) * dim_);
 
-    for (int i = 0; i < dim_; ++i)
-    {
+    for (int i = 0; i < dim_; ++i) {
         width_[i] = (high_val_[i] - low_val_[i]) / static_cast<Real>(bins_[i]);
         strides_[i] = (i == 0) ? 1 : strides_[i - 1] * static_cast<size_t>(bins_[i - 1]);
     }
@@ -31,13 +29,10 @@ HistogramModel::HistogramModel(const Real* low_val, const Real* high_val, int* b
     return;
 }
 
-void HistogramModel::log_emission(const Real* obs, Real* log_probs, int num) const
-{
-    for (int i = 0; i < num; ++i)
-    {
+void HistogramModel::log_emission(const Real *obs, Real *log_probs, int num) const {
+    for (int i = 0; i < num; ++i) {
         size_t global_idx = 0;
-        for (int j = 0; j < dim_; ++j)
-        {
+        for (int j = 0; j < dim_; ++j) {
             Real x = obs[i * dim_ + j];
             int idx = static_cast<int>(std::floor((x - low_val_[j]) / width_[j]));
             idx = (idx >= bins_[j]) ? bins_[j] - 1 : idx;
@@ -49,13 +44,10 @@ void HistogramModel::log_emission(const Real* obs, Real* log_probs, int num) con
     return;
 }
 
-void HistogramModel::score(const Real* obs, Real* log_probs, int num) const
-{
-    for (int i = 0; i < num; ++i)
-    {
+void HistogramModel::score(const Real *obs, Real *log_probs, int num) const {
+    for (int i = 0; i < num; ++i) {
         size_t global_idx = 0;
-        for (int j = 0; j < dim_; ++j)
-        {
+        for (int j = 0; j < dim_; ++j) {
             Real x = obs[i * dim_ + j];
             int idx = static_cast<int>(std::floor((x - low_val_[j]) / width_[j]));
             idx = (idx >= bins_[j]) ? bins_[j] - 1 : idx;
@@ -67,21 +59,17 @@ void HistogramModel::score(const Real* obs, Real* log_probs, int num) const
     return;
 }
 
-void HistogramModel::update(Real alpha)
-{
+void HistogramModel::update(Real alpha) {
     log_normalize(count_accumulate_.data(), count_accumulate_.size());
     count_ = count_accumulate_;
     std::fill(count_accumulate_.begin(), count_accumulate_.end(), -50.0);
     return;
 }
 
-void HistogramModel::accumulate(const Real* obs, const Real* gamma, int num)
-{
-    for (int i = 0; i < num; ++i)
-    {
+void HistogramModel::accumulate(const Real *obs, const Real *gamma, int num) {
+    for (int i = 0; i < num; ++i) {
         size_t global_idx = 0;
-        for (int j = 0; j < dim_; ++j)
-        {
+        for (int j = 0; j < dim_; ++j) {
             Real x = obs[i * dim_ + j];
             int idx = static_cast<int>(std::floor((x - low_val_[j]) / width_[j]));
             idx = (idx >= bins_[j]) ? bins_[j] - 1 : idx;
@@ -93,11 +81,9 @@ void HistogramModel::accumulate(const Real* obs, const Real* gamma, int num)
     return;
 }
 
-std::vector<Real> HistogramModel::save()
-{
+std::vector<Real> HistogramModel::save() {
     std::vector<Real> res = count_;
-    for (size_t i = 0; i < res.size(); ++i)
-    {
+    for (size_t i = 0; i < res.size(); ++i) {
         res[i] = std::exp(res[i]);
     }
     return res;

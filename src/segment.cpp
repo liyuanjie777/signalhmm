@@ -9,20 +9,22 @@ std::vector<Real> _pelt_fpt(int max_run_length, const Real mu, const Real var) {
     const Real lambda = mu * mu * mu / var;
     for (int L = 1; L <= max_run_length; ++L) {
         const Real t = static_cast<Real>(L);
-        cost_time[L] = 0.5 * std::log(2.0 * M_PI * t * t * t / lambda) + lambda * (t - mu) * (t - mu) / (2.0 * mu * mu * t);
+        cost_time[L] =
+                0.5 * std::log(2.0 * M_PI * t * t * t / lambda) + lambda * (t - mu) * (t - mu) / (2.0 * mu * mu * t);
     }
     return cost_time;
 }
 
-Real _pelt_var(const Real* sum1, const Real* sum2, const int i, const int j) {
+Real _pelt_var(const Real *sum1, const Real *sum2, const int i, const int j) {
     const Real n = j - i;
     const Real s1 = (sum1[j] - sum1[i]) / n;
     const Real s2 = (sum2[j] - sum2[i]) / n;
-    Real var = s2  - s1 * s1;
+    Real var = s2 - s1 * s1;
     return var;
 }
 
-void pelt(const std::vector<Real>& data, std::vector<int>& mv, const Real speed_mean, const Real speed_var, const int max_run_length) {
+void pelt(const std::vector<Real> &data, std::vector<int> &mv, const Real speed_mean, const Real speed_var,
+          const int max_run_length) {
     std::vector<Real> cost_time = _pelt_fpt(max_run_length + 1, speed_mean, speed_var);
     mv.clear();
     mv.reserve(data.size());
@@ -31,8 +33,8 @@ void pelt(const std::vector<Real>& data, std::vector<int>& mv, const Real speed_
     const Real low_bound = *std::min_element(cost_time.begin() + 1, cost_time.end());
     std::vector<Real> sum1(n + 1, 0.0);
     std::vector<Real> sum2(n + 1, 0.0);
-    Real* sum1_ptr = sum1.data() + 1;
-    Real* sum2_ptr = sum2.data() + 1;
+    Real *sum1_ptr = sum1.data() + 1;
+    Real *sum2_ptr = sum2.data() + 1;
     for (int i = 0; i < n; i++) {
         sum1_ptr[i] = sum1_ptr[i - 1] + data[i];
         sum2_ptr[i] = sum2_ptr[i - 1] + data[i] * data[i];
@@ -41,13 +43,15 @@ void pelt(const std::vector<Real>& data, std::vector<int>& mv, const Real speed_
     R.reserve(n);
     std::vector<Real> F_extend(n + 1, 0.0);
     std::vector<int> cp(n, -1);
-    Real* F = F_extend.data() + 1;
+    Real *F = F_extend.data() + 1;
     R.push_back(-1);
     for (int j = 0; j < n; ++j) {
         Real best_cost = std::numeric_limits<Real>::max();
         int best_cp = -1;
-        for (const auto i : R) {
-            if (j - i > max_run_length) {continue;}
+        for (const auto i: R) {
+            if (j - i > max_run_length) {
+                continue;
+            }
             Real cost_seg = std::max(_pelt_var(sum1_ptr, sum2_ptr, i, j), min_var);
             cost_seg = 0.5 * static_cast<Real>(j - i) * (std::log(2.0 * M_PI * cost_seg) + 1.0);
             cost_seg += cost_time[j - i] + F[i];
