@@ -23,11 +23,9 @@ public:
         const HMMMethod& method,
         const int beam,
         const std::string& fn_out);
-    void likelihood(
-        const std::string& fn_data,
-        const std::string& fn_out,
-        const int batch,
-        const int sampling,
+    std::vector<Real> likelihood(
+        const std::vector<std::vector<Real>>& datas,
+        const std::vector<std::vector<int>>& mvs,
         const HMMMethod& method,
         const int max_band);
 

@@ -12,3 +12,6 @@ build/
 # ide format
 .clang-format
 .idea
+.vscode
+notebook
+python

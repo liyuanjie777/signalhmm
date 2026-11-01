@@ -351,41 +351,19 @@ AdjList<int> StepFitHMMGMM::generateRefBand(const std::vector<int>& mv, const in
 }
 
 
-void StepFitHMMGMM::likelihood(
-    const std::string& fn_data,
-    const std::string& fn_out,
-    const int batch,
-    const int sampling,
+std::vector<Real> StepFitHMMGMM::likelihood(
+    const std::vector<std::vector<Real>>& datas,
+    const std::vector<std::vector<int>>& mvs,
     const HMMMethod& method,
     const int max_band) {
-    ReadsFile readsfile;
-    readsfile.load(fn_data, true);
-    std::ofstream ofs(fn_out, std::ios::out);
-    ofs << "uuid\tlength\tlikelihood\n";
-    int count = 0;
-    std::vector<Read> tags = readsfile.readChunk(batch);
-    while(tags.size() > 0) {
-        std::vector<std::vector<Real>> datas;
-        std::vector<std::vector<int>> mvs;
-        std::vector<HMMModel> refs;
-        std::vector<AdjList<int>> adj_lists;
-        for (int i = 0; i < tags.size(); ++i) {
-            datas.push_back(tags[i].data);
-            std::vector<int> mv = tags[i].mv;
-            mvs.push_back(mv);
-            if (method.sub_graph) {
-                refs.emplace_back(this->generateRefGraph(mv, method.start_fix));
-            }
-            adj_lists.push_back(generateRefBand(mv, max_band, method));
+    std::vector<HMMModel> refs;
+    std::vector<AdjList<int>> adj_lists;
+    for (int i = 0; i < datas.size(); ++i) {
+        if (method.sub_graph) {
+            refs.emplace_back(this->generateRefGraph(mvs[i], method.start_fix));
         }
-        std::vector<Real> res = _hmm_solver.likelihood(refs, datas, _data_dim, method, adj_lists);
-        for (int i = 0; i < tags.size(); ++i) {
-            ofs << tags[i].uuid << "\t" << tags[i].data.size() << "\t" << res[i] << std::endl;
-        }
-        count++;
-        tags = readsfile.readChunk(batch);
-        if (sampling > 0 && count > sampling) {
-            break;
-        }
+        adj_lists.push_back(generateRefBand(mvs[i], max_band, method));
     }
+    std::vector<Real> res = _hmm_solver.likelihood(refs, datas, _data_dim, method, adj_lists);
+    return res;
 }
