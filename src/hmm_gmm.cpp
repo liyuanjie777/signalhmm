@@ -3,14 +3,12 @@
 #include <iomanip>
 #include <iostream>
 #include <string>
-#include "cusum.hpp"
 #include "fileio.h"
 #include "gaussianmixmodel1d.h"
 #include "hmm.h"
 #include "json.hpp"
 #include "model.h"
 #include "mymath.hpp"
-#include "segment.h"
 #include "signalmath.hpp"
 #include "sparsetransition.h"
 

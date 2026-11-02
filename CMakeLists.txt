@@ -15,9 +15,6 @@ add_executable(fasthmm
         src/gaussianmixmodel1d.cpp
         src/include/sparsematrix.h
         src/sparsematrix.cpp
-        src/include/pelt.hpp
-        src/include/segment.h
-        src/segment.cpp
         src/include/json.hpp
         apps/view.cpp
         apps/stepfit.cpp
