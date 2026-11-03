@@ -51,7 +51,6 @@ void StepFitHMMGMM::loadModel(const std::string &fn_json) {
     int group_size = 0;
     for (auto &j_node: data["nodes"]) {
         const int parent_id = j_node["group_id"];
-        const int id = j_node["id"];
         if (parent_id + 1 > group_size) {
             group_size = parent_id + 1;
         }
@@ -107,7 +106,6 @@ void StepFitHMMGMM::saveModel(const std::string &fn_json) const {
     input_file >> data;
     input_file.close();
 
-    nlohmann::json emission_table = nlohmann::json::object();
     for (auto const &[key, em_ptr]: _kmer_map) {
         std::vector<Real> params = em_ptr->save();
         data["emission"][key]["params"] = params;

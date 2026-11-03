@@ -6,6 +6,7 @@
  */
 #include "hmm.h"
 #include <exception>
+#include <omp.h>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>

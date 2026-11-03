@@ -65,25 +65,19 @@ namespace {
 } // namespace
 
 int stepfit(const int argc, char *argv[]) {
-    int batch_size = 50;
+    int batch_size = 30;
     int sampling = 50;
-    int iterations = 2;
-    int max_band = 100;
+    int iterations = 100;
+    int max_band = 80;
     std::string mode = "train";
     std::string method = "et";
-    std::string model_js = "/home/yuanjie/Projects/4sU/model/T7-ampR_init.json";
-    std::string input = "/home/yuanjie/Projects/4sU/data/T7-ampR_4su_control.bin";
-    std::string output = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su_control2.json";
-    std::string model1 = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su_control.json";
-    std::string model2 = "/home/yuanjie/Projects/4sU/model/T7-ampR_4su_1-10.json";
+    std::string model_js = "";
+    std::string input = "";
+    std::string output = "";
+    std::string model1 = "";
+    std::string model2 = "";
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
-        if (arg == "--help") {
-            std::cout << "--mode train|infer|likelihood --input reads.bin --model model.json --output NEW_FILE\n"
-                         "--batch-size 20 --method e|et|etp --iter-max 50 --sampling-number 300\n"
-                         "--band 30\n";
-            return 0;
-        }
         if (++i >= argc)
             throw std::invalid_argument("Missing value for " + arg);
         const std::string value = argv[i];
@@ -105,6 +99,10 @@ int stepfit(const int argc, char *argv[]) {
             iterations = std::stoi(value);
         else if (arg == "--band")
             max_band = std::stoi(value);
+        else if (arg == "--model-1")
+            model1 = value;
+        else if (arg == "--model-2")
+            model2 = value;
         else
             throw std::invalid_argument("Unknown option: " + arg);
     }
@@ -116,7 +114,7 @@ int stepfit(const int argc, char *argv[]) {
     std::cout << "Active Threads: " << omp_get_max_threads() << std::endl;
     if (input.empty() || model_js.empty() || output.empty())
         throw std::invalid_argument("--input, --model and --output are required");
-    if (mode != "train" && mode != "infer" && mode != "likelihood")
+    if (mode != "train" && mode != "infer" && mode != "llr")
         throw std::invalid_argument("Unknown mode");
     std::cout << "mode:" << mode << '\n'
               << "model:" << model_js << '\n'

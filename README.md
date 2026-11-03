@@ -10,6 +10,8 @@ The resulting mean current profile consists of emission means estimated after HM
 
 Dependencies: a C++17 compiler, CMake, OpenMP, and Zstd.
 
+cd into the CMakeLists.txt folder 
+
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j

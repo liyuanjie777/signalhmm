@@ -1,6 +1,9 @@
 # history code
 v0/
 python/test.bin
+*.bin
+*.json 
+*.log
 
 # compile output
 outputs/
