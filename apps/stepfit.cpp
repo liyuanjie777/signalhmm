@@ -65,8 +65,8 @@ namespace {
 } // namespace
 
 int stepfit(const int argc, char *argv[]) {
-    int batch_size = 5;
-    int sampling = 5;
+    int batch_size = 50;
+    int sampling = 50;
     int iterations = 2;
     int max_band = 100;
     std::string mode = "train";

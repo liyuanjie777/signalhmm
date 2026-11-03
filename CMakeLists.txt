@@ -22,12 +22,15 @@ add_executable(fasthmm
         apps/stepfit.h
 )
 
-include_directories(/usr/include/eigen3
-    ${CMAKE_SOURCE_DIR}/src/include)
+include_directories(${CMAKE_SOURCE_DIR}/src/include)
 target_link_libraries(fasthmm PRIVATE zstd::libzstd_static)
 target_link_libraries(fasthmm PRIVATE OpenMP::OpenMP_CXX)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
 endif()
-
+target_compile_options(fasthmm PRIVATE
+    $<$<CONFIG:RelWithDebInfo>:-O3>
+    $<$<CONFIG:RelWithDebInfo>:-march=native>
+    $<$<CONFIG:RelWithDebInfo>:-fno-omit-frame-pointer>
+)

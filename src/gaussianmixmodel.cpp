@@ -5,7 +5,6 @@
  *  License: MIT
  */
 #include "gaussianmixmodel.h"
-#include <Eigen/Dense>
 #include <algorithm>
 #include <random>
 #include <stdexcept>

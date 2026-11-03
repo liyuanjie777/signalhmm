@@ -5,6 +5,7 @@
  *  License: MIT
  */
 #include "sparsematrix.h"
+#include <cstring>
 #include <stdexcept>
 
 MixMatrix::MixMatrix(const int *x, const int *y, const int num, const int row, const int col, const Real init_val) :
