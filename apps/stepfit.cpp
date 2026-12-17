@@ -112,10 +112,12 @@ int stepfit(const int argc, char *argv[]) {
     localtime_r(&now_c, &local_time);
     std::cout << "HMM: " << std::put_time(&local_time, "%Y-%m-%d %H:%M:%S") << std::endl;
     std::cout << "Active Threads: " << omp_get_max_threads() << std::endl;
-    if (input.empty() || model_js.empty() || output.empty())
-        throw std::invalid_argument("--input, --model and --output are required");
     if (mode != "train" && mode != "infer" && mode != "llr")
         throw std::invalid_argument("Unknown mode");
+    if (mode == "llr" && (model1.empty() || model2.empty()))
+        throw std::invalid_argument("--model-1 and --model-2 are required for llr mode");
+    if (mode != "llr" && (input.empty() || model_js.empty() || output.empty()))
+        throw std::invalid_argument("--input, --model and --output are required");
     std::cout << "mode:" << mode << '\n'
               << "model:" << model_js << '\n'
               << "input:" << input << '\n'

@@ -14,10 +14,12 @@ export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 
 ./build-release/fasthmm \
 stepfit \
---mode train \
---input ./T7-ampR_4su_1-10.bin \
+--mode llr \
+--input ./T7-ampR_4su_control.bin \
 --model ./T7-ampR_init.json \
---output ./T7-ampR_4su_1-10.json \
+--output ./T7-ampR_4su_control.tsv \
+--model-1 ./T7-ampR_4su_control.json \
+--model-2 ./T7-ampR_4su_1-10.json \
 --batch-size "$SLURM_CPUS_PER_TASK" \
 --method et \
 --iter-max 100 \
