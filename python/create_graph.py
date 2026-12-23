@@ -1,210 +1,257 @@
-import networkx as nx
 import json
-from itertools import product
-from networkx.readwrite import json_graph
-import matplotlib.pyplot as plt
+import itertools
+import networkx as nx
+import statistics
+
+def smooth_variances(fn_in, fn_out=None):
+    """自动估计先验方差与收缩强度，对 JSON 中所有方差做经验贝叶斯收缩"""
+    with open(fn_in, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    emission = data["emission"]
+    vars_list, covs_list = [], []
+    for info in emission.values():
+        cov = float(info.get("coverage", 0.0))
+        if cov > 0:
+            covs_list.append(cov)
+            params = info["params"]
+            vars_list.extend(float(params[i]) for i in range(2, len(params), 3) if params[i] > 0)
+    if not vars_list:
+        raise ValueError("没有找到 coverage > 0 的 k-mer，无法估计先验参数")
+    covs_list.sort()
+    prior_var = statistics.median(vars_list)
+    kappa = max(1.0, covs_list[len(covs_list) // 4])  # 用 p25 覆盖度作为伪计数强度
+    min_var = prior_var * 0.05                        # 自动兜底：不低于先验方差的 5%
+    for info in emission.values():
+        cov = float(info.get("coverage", 0.0))
+        params = info["params"]
+        for i in range(2, len(params), 3):
+            v = (cov * float(params[i]) + kappa * prior_var) / (cov + kappa)
+            params[i] = max(v, min_var)
+    with open(fn_out or fn_in, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    print(f"[smooth_variances] prior_var={prior_var:.5f}, kappa={kappa:.1f}, min_var={min_var:.5f}")
 
 
-def create_chain(seq, nkmer = 9, nexpand: list | int = 3, max_skip = 1, out_name = "./chain.json"):
+
+def build_kmer_graph(
+  fn, 
+  k = 9, 
+  n_states = 3, 
+  stay = 0.5, 
+  fn_standard = "./9mer_levels_v1.txt", 
+  init_variance = 0.2, 
+  peak = 1
+  ):
+    bases = "ACGT"
+    num_kmers = 4 ** k
+    standard = {}
+    if fn_standard is not None:
+        with open(fn_standard, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                columns = line.split()
+                kmer = columns[0].upper().replace("U", "T")
+                current = float(columns[1])
+                key = kmer[::-1]
+                standard[key] = current
+
     G = nx.DiGraph()
-    id = 0
-    seq_len = len(seq) - nkmer + 1
-    if not isinstance(nexpand, list):
-        nexpand = [nexpand] * seq_len
-    if len(nexpand) < seq_len:
-        nexpand.extend(nexpand[-1] * (seq_len - len(nexpand)))
-    for i in range(seq_len):
-        kmer = seq[i : i + nkmer]
-        for expand in range(nexpand[i]):
-            G.add_node(id + expand, kmer = kmer, group_id = i)
-        id += nexpand[i]
+    next_prob = 1.0 - stay
+    move_prob = (1.0 - stay) / 4.0
+    mask = (1 << (2 * k)) - 1
 
-    i = 0
-    for _i in range(seq_len):
-        kmer = seq[_i : _i + nkmer]
-        expand = nexpand[_i]
-        for _j in range(expand):
-            j = _j
-            G.add_edge(i + j, i + j, prob = 1.0)
-            if _j < expand - 1:
-                G.add_edge(i + j, i + j + 1, prob = 0.1)
-        i_next = i
-        i_cur = i + expand - 1
-        for skip in range(max_skip):
-            if _i + skip + 1 >= seq_len:
-                break
-            i_next += nexpand[_i + skip]
-            G.add_edge(i_cur, i_next, prob = 0.1)
-
-        i += expand
-    data = json_graph.node_link_data(G)
-    emission_dict = {}
-    for node in G.nodes(data=True):
-        kmer = node[1].get("kmer")
-        id = node[0]
-        if kmer not in emission_dict:
-            emission_dict[kmer] = {"dim": 1, "peak": 1, "params": []}
-    data["emission"] = emission_dict
-    with open(out_name, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
-    print(f"saved json: {out_name}")
-    return
-
-def create_kmer(nkmer = 5, nexpand = 3, out_name = "./kmer.json"):
-    base  = 4
-    alphabet = "ACGT"
-    G = nx.DiGraph()
-    emission_dict = {}
-    for parent_id, bases in enumerate(product(alphabet, repeat = nkmer)):
-        kmer = "".join(bases)
-        start = parent_id * nexpand
-        for expand_id in range(nexpand):
-            G.add_node(start + expand_id, kmer = kmer, group_id = parent_id)
-
-        emission_dict[kmer] = {"dim": 1, "peak": 1, "params": []}
-
-    num_kmers = base ** nkmer
-    suffix_mod = base ** (nkmer - 1)
-    for parent_id in range(num_kmers):
-        start = parent_id * nexpand
-        for expand_id in range(nexpand):
-            node_id = start + expand_id
-            G.add_edge(node_id, node_id, prob = 1.0)
-            if expand_id + 1 < nexpand:
-                G.add_edge(node_id, node_id + 1, prob = 0.1)
-
-        suffix_id = parent_id % suffix_mod
-        last = start + nexpand - 1
-        for base_id in range(base):
-            next_parent_id = suffix_id * base + base_id
-            next_start = next_parent_id * nexpand
-            if G.has_edge(last, next_start):
-                G[last][next_start]["prob"] += 0.1
+    for group_id, tup in enumerate(itertools.product(bases, repeat=k)):
+        kmer = "".join(tup)
+        base_node_id = group_id * n_states
+        for s in range(n_states):
+            node_id = base_node_id + s
+            G.add_node(node_id, kmer=kmer, group_id=group_id)
+            G.add_edge(node_id, node_id, prob=stay)
+            if s < n_states - 1:
+                G.add_edge(node_id, node_id + 1, prob=next_prob)
             else:
-                G.add_edge(last, next_start, prob = 0.1)
-    data = json_graph.node_link_data(G)
-    data["emission"] = emission_dict
-    with open(out_name, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=4)
-    print(
-        f"saved json: {out_name}, "
-        f"nodes={G.number_of_nodes()}, "
-        f"edges={G.number_of_edges()}"
-    )
-    return G
+                prefix_shifted = (group_id << 2) & mask
+                for b_idx in range(4):
+                    target_group_id = prefix_shifted | b_idx
+                    target_node_id = target_group_id * n_states
+                    G.add_edge(node_id, target_node_id, prob=move_prob)
 
-
-def create_kmer(nkmer = 9, out_name="./kmer_4su.json"):
-    if not isinstance(nkmer, int) or nkmer < 1:
-        raise ValueError("nkmer must be a positive integer")
-
-    original_alphabet = "ACGT"
-    extended_alphabet = "ACGTS"  # S = 4sU
-
-    G = nx.DiGraph()
-    kmer_to_id = {}
-    emission_dict = {}
-    base_id = {b: i for i, b in enumerate(original_alphabet)}
-    def get_group_id(kmer):
-        group_id = 0
-        for b in kmer:
-            group_id = group_id * 4 + base_id["T" if b == "S" else b]
-        return group_id
-    def add_kmer(kmer):
-        node_id = len(kmer_to_id)
-        kmer_to_id[kmer] = node_id
-        G.add_node(node_id, kmer = kmer, group_id = get_group_id(kmer))
-        emission_dict[kmer] = {"dim": 1, "peak": 1, "params": []}
-
-    for bases in product(original_alphabet, repeat = nkmer):
-        add_kmer("".join(bases))
-    for bases in product(extended_alphabet, repeat = nkmer):
-        if "S" in bases:
-            add_kmer("".join(bases))
-
-    for kmer, node_id in kmer_to_id.items():
-        G.add_edge(node_id, node_id, prob=1.0)
-        for b in extended_alphabet:
-            next_kmer = kmer[1:] + b
-            next_id = kmer_to_id[next_kmer]
-            if G.has_edge(node_id, next_id):
-                G[node_id][next_id]["prob"] += 0.1
-            else:
-                G.add_edge(node_id, next_id, prob=0.1)
-
-    data = json_graph.node_link_data(G)
-    data["emission"] = emission_dict
-
-    with open(out_name, "w", encoding="utf-8") as f:
+    emissions = {}
+    for tup in itertools.product(bases, repeat=k):
+        kmer = "".join(tup)
+        params = []
+        if fn_standard is not None:
+            mean = standard[kmer]
+            for i in range(peak):
+                params.extend([1.0 / peak, mean + 0.2 * (i - peak / 2), init_variance])
+        emissions[kmer] = {
+            "coverage": 0,
+            "dim": 1,
+            "peak": peak,
+            "frozen": False,
+            "params": params,
+        }
+    data = {
+        "nodes": [
+            {
+                "id": node_id,
+                "kmer": attrs["kmer"],
+                "group_id": attrs["group_id"]
+            }
+            for node_id, attrs in G.nodes(data=True)
+        ],
+        "links": [
+            {
+                "source": source,
+                "target": target,
+                "prob": attrs["prob"],
+            }
+            for source, target, attrs in G.edges(data=True)
+        ],
+        "emission": emissions,
+    }
+    with open(fn, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
 
-    print(
-        f"saved json: {out_name}, "
-        f"original_nodes={4 ** nkmer}, "
-        f"new_nodes={5 ** nkmer - 4 ** nkmer}, "
-        f"total_nodes={G.number_of_nodes()}, "
-        f"edges={G.number_of_edges()}"
-    )
     return G
 
-def read_json_model(fn_json = "./multichain_train.json"):
-    import numpy as np
-    with open(fn_json, 'r', encoding='utf-8') as f:
-        data = json.load(f)
-    nodes_data = data.get('nodes', {})
 
-    res = {}
-    sequence_length = 0
-    for node in nodes_data:
-        if node['seq_id'] + 1 > sequence_length:
-            sequence_length = node['seq_id'] + 1
-    for node in nodes_data:
-        if node['label'] != "*":
-            res[node['label']] = [None] * sequence_length
-    if len(res) == 0:
-        res[""] = [None] * sequence_length
 
-    for node in nodes_data:
-        emission_key = f"{node['kmer']}_{node['label']}"
-        if node['label'] == "*":
-            for key, val in res.items():
-                val[node['seq_id']] = emission_key
+def build_kmer_graph_with_mod(
+    fn,
+    k=9,
+    n_states=3,
+    stay=0.5,
+    target_base="T",
+    mod_char="S",
+    mod_rate=0.2,
+    mod_positions=None,
+    fn_control_model=None,
+    freeze_unmod=True,
+    fn_standard="./9mer_levels_v1.txt",
+    init_variance=0.2,
+    peak=1,
+):
+    base4 = "ACGT"
+    b2i = {b: i for i, b in enumerate(base4)}
+    b2i[mod_char] = b2i[target_base]
+    mod_positions = set(range(k)) if mod_positions is None else set(mod_positions)
+
+    # Load control emission or standard levels
+    control_em = None
+    standard = {}
+    if fn_control_model is not None:
+        with open(fn_control_model, "r", encoding="utf-8") as f:
+            control_em = json.load(f)["emission"]
+    elif fn_standard is not None:
+        with open(fn_standard, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                cols = line.split()
+                standard[cols[0].upper().replace("U", "T")[::-1]] = float(cols[1])
+
+    # Build nodes (each kmer has n_states chain states; S shares target_base's group_id)
+    alphabets = [base4 + mod_char if i in mod_positions else base4 for i in range(k)]
+    kmer_to_node = {}
+    node_id = 0
+    G = nx.DiGraph()
+
+    for tup in itertools.product(*alphabets):
+        kmer = "".join(tup)
+        group_id = 0
+        for ch in kmer:
+            group_id = (group_id << 2) | b2i[ch]
+        kmer_to_node[kmer] = node_id
+        for s in range(n_states):
+            G.add_node(node_id + s, kmer=kmer, group_id=group_id)
+        node_id += n_states
+
+    # Get shifted target kmers and relative transition weights
+    def next_kmers(kmer, new_base):
+        shifted = list(kmer[1:]) + [new_base]
+        for i in range(k):
+            if shifted[i] == mod_char and i not in mod_positions:
+                shifted[i] = target_base
+
+        entries = [
+            i for i in range(k)
+            if i in mod_positions
+            and (i == k - 1 or (i + 1) not in mod_positions)
+            and shifted[i] == target_base
+        ]
+        if not entries:
+            return [("".join(shifted), 1.0)]
+
+        res = [(shifted, 1.0)]
+        for i in entries:
+            tmp = []
+            for chars, w in res:
+                u, m = list(chars), list(chars)
+                u[i], m[i] = target_base, mod_char
+                tmp.append((u, w * (1.0 - mod_rate)))
+                tmp.append((m, w * mod_rate))
+            res = tmp
+        return [("".join(chars), w) for chars, w in res]
+
+    # Build edges
+    next_prob = 1.0 - stay
+    move_prob = (1.0 - stay) / 4.0
+
+    for kmer, start_id in kmer_to_node.items():
+        for s in range(n_states):
+            nid = start_id + s
+            G.add_edge(nid, nid, prob=stay)
+            if s < n_states - 1:
+                G.add_edge(nid, nid + 1, prob=next_prob)
+            else:
+                for b in base4:
+                    for dst, w in next_kmers(kmer, b):
+                        G.add_edge(nid, kmer_to_node[dst], prob=move_prob * w)
+
+    # Build emissions (copy from control model if provided, freeze unmodified kmers)
+    emissions = {}
+    for kmer in kmer_to_node:
+        is_mod = mod_char in kmer
+        ref = kmer.replace(mod_char, target_base)
+        if control_em is not None:
+            src = control_em[ref]
+            emissions[kmer] = {
+                "coverage": 0 if is_mod else src["coverage"],
+                "dim": src["dim"],
+                "peak": src["peak"],
+                "frozen": False if is_mod else freeze_unmod,
+                "params": list(src["params"]),
+            }
         else:
-            res[node['label']][node['seq_id']] = emission_key
-    for _, val in res.items():
-        y = []
-        std = []
-        for key in val:
-            y.append(data['emission'][key]['params'][1])
-            std.append(data['emission'][key]['params'][2])
-        x = np.arange(len(y))
-        y = np.array(y)
-        std = np.sqrt(np.array(std)) * 3
-        plt.step(x, y, where='mid')
-        plt.fill_between(x, y - std, y + std, step='mid', color='blue', alpha=0.2, label='±1 Std Dev',)
-    plt.show()
-    return y, std
+            params = []
+            if fn_standard is not None:
+                mean = standard[ref]
+                for i in range(peak):
+                    params.extend([1.0 / peak, mean + 0.2 * (i - peak / 2), init_variance])
+            emissions[kmer] = {
+                "coverage": 0,
+                "dim": 1,
+                "peak": peak,
+                "frozen": False,
+                "params": params,
+            }
 
-def sequence_to_kmer_ids(seq, nkmer = 5):
-    seq = seq.upper()
-    mapping = {"A": 0, "C": 1, "G": 2, "T": 3}
-    suffix_mod = 4 ** (nkmer - 1)
-    ids = []
-    current_id = 0
-    for i, base in enumerate(seq):
-        if base not in mapping:
-            raise ValueError(f"pos {i} not support: {base}")
-        current_id = (current_id % suffix_mod) * 4 + mapping[base]
-        if i >= nkmer - 1:
-            ids.append(current_id)
-    return ids
+    data = {
+        "nodes": [{"id": n, "kmer": a["kmer"], "group_id": a["group_id"]} for n, a in G.nodes(data=True)],
+        "links": [{"source": u, "target": v, "prob": a["prob"]} for u, v, a in G.edges(data=True)],
+        "emission": emissions,
+    }
+    with open(fn, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+    return G
+
 
 if __name__ == "__main__":
-    import numpy as np
-    seq = "GCCATTGCCATTGCCATTGCCATTGATATATACAAATATCATAAATATCTTTATACATATTTATATAAATATCATTGTTATATATACAAATATCATAATATCT"
-    seq = seq[::-1]
-    print(sequence_to_kmer_ids(seq))
-    #y, _ = read_json_model("./chain_train.json")
-    #y = y.astype(np.float32)[1:]
-    #np.savetxt("./DNAtag.txt", y.reshape(-1), fmt="%.6f")
-    create_kmer()
+    build_kmer_graph("kmer_graph.json")
+    smooth_variances("test.json", "test_smoothed.json")
+    build_kmer_graph_with_mod("kmer_graph_with_mod.json", fn_control_model="test_smoothed.json", mod_positions=[3,4,5])

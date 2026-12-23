@@ -12,16 +12,14 @@ set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 
-./build-release/fasthmm \
+./build/fasthmm \
 stepfit \
---mode llr \
---input ./T7-ampR_4su_control.bin \
---model ./T7-ampR_init.json \
---output ./T7-ampR_4su_control.tsv \
---model-1 ./T7-ampR_4su_control.json \
---model-2 ./T7-ampR_4su_1-10.json \
---batch-size "$SLURM_CPUS_PER_TASK" \
+--mode train \
+--input "/beegfs/prj/nanopore_4sU/results/20261006_SLAM-4sU-IVTs/dataset/hmm_control.bin" \
+--model "/beegfs/homes/yli/project/signalhmm/python/kmer_graph_with_mod.json" \
+--output "/beegfs/homes/yli/project/signalhmm/python/test.json" \
+--batch-size 30 \
 --method et \
---iter-max 100 \
+--iter-max 10 \
 --sampling-number 100 \
 --band 80

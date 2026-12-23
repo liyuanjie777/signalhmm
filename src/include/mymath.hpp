@@ -5,6 +5,7 @@
 #include <iostream>
 #include <unordered_map>
 #include <vector>
+#include <cstdint>
 
 template <typename T> int argmax(T* x, int n)
 {
@@ -296,4 +297,35 @@ std::vector<T> sliding_mean_std(const T* data, const int n, const int window) {
         res[i * 2 + 1] = res[2 * (n - half - 1) + 1];
     }
     return res;
+}
+
+inline std::vector<uint32_t> get_kmer_ids(
+    const std::vector<char> seq,
+    std::size_t k,
+    std::size_t pad_front = 0)
+{
+  const std::size_t n = seq.size();
+  std::vector<uint32_t> ids;
+  ids.reserve(n);
+  if (n == 0) return ids;
+  const uint32_t mask = (k == 16) ? 0xFFFFFFFFu : ((1u << (2 * k)) - 1u);
+  const std::size_t pad_back = k - 1 - pad_front;
+  auto encode = [](char c) -> uint32_t {
+    uint32_t b = (static_cast<unsigned char>(c) >> 1) & 3u;
+    return b ^ (b >> 1);
+  };
+  uint32_t id = 0;
+  std::size_t i = 0;
+  for (; i < pad_back; ++i) {
+    id = (id << 2) | encode(seq[i]);
+  }
+  for (; i < n; ++i) {
+    id = ((id << 2) | encode(seq[i])) & mask;
+    ids.push_back(id);
+  }
+  for (std::size_t p = 0; p < pad_back; ++p) {
+    id = (id << 2) & mask;
+    ids.push_back(id);
+  }
+  return ids;
 }

@@ -27,4 +27,5 @@ private:
     std::unordered_map<std::string, EmissionModel *> _kmer_map;
     std::vector<char> _id_to_base;
     std::string _fn_src_json;
+    int kmer_count = 9;
 };

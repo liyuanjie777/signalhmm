@@ -14,7 +14,7 @@ struct HMMMethod {
     bool initial = true;
     bool start_fix = true;
     bool end_fix = true;
-    bool sub_graph = false;
+    bool sub_graph = true;
 };
 
 struct HMMModel {
