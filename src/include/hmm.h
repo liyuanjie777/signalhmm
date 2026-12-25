@@ -13,7 +13,7 @@ public:
                  const HMMMethod &method, const std::vector<AdjList<int>> &adj_lists);
     void infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
                const int beam_width);
-    void infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
+    void infer(std::vector<HMMModel> &hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
                const std::vector<AdjList<int>> &bands);
     std::vector<Real> likelihood(std::vector<HMMModel> &hmmmodel, const std::vector<std::vector<Real>> &datas,
                                  const int data_dim, const HMMMethod &method,
@@ -22,7 +22,7 @@ public:
 
 private:
     Real beam_search(const Real *data, int *label, const int n, const int m, const int beam_width);
-    Real viterbi(const Real *data, int *label, int n, int m, const AdjList<int> &band);
+    Real viterbi(HMMModel* hmmmodel, const Real *data, int *label, int n, int m, const AdjList<int> &band);
     int iter_ = 0;
     float residual_ = 0;
     // external variables

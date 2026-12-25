@@ -133,8 +133,7 @@ void StepFitHMMGMM::saveModel(const std::string &fn_json) const {
     output_file << std::setw(4) << data;
 }
 
-void StepFitHMMGMM::train(const std::string &fn_data, const int batch, const int max_iter, const int sampling,
-                          const HMMMethod &method, const int max_band) {
+void StepFitHMMGMM::train(const std::string &fn_data, const int batch, const int max_iter, const int sampling, const HMMMethod &method, const int max_band) {
     ReadsFile readsfile;
     readsfile.load(fn_data, true);
     Real resi = 0.0;
@@ -178,51 +177,43 @@ void StepFitHMMGMM::train(const std::string &fn_data, const int batch, const int
     }
 }
 
-void StepFitHMMGMM::infer(const std::string &fn_data, const int batch, const HMMMethod &method, const int beam,
-                          const std::string &fn_out) {
-    for (const auto &[key, value]: _kmer_map) {
-        if (key.find('S') != std::string::npos) {
-            value->disable(200);
-        }
-    }
+void StepFitHMMGMM::infer(const std::string &fn_data, const int batch, const HMMMethod &method, const int beam, const std::string &fn_out) {
     std::fstream ofile(fn_out, std::ios::binary | std::ios::trunc | std::ios::out);
     ofile.close();
     ReadsFile readsfile;
-    readsfile.load(fn_data, true);
+    readsfile.load(fn_data, false);
     std::vector<Read> tags = readsfile.readChunk(batch);
     while (tags.size() > 0) {
-        std::vector<std::vector<Real>> datas;
-        std::vector<std::vector<int>> mvs;
-        std::vector<AdjList<int>> adj_lists;
-        for (auto tag: tags) {
-            datas.push_back(tag.data);
-            std::vector<int> mv = tag.mv;
-            mvs.push_back(mv);
-            adj_lists.push_back(generateRefBand(mv, beam, method));
+      std::vector<std::vector<Real>> datas;
+      std::vector<std::vector<int>> mvs;
+      std::vector<HMMModel> refs;
+      std::vector<AdjList<int>> adj_lists;
+      for (int i = 0; i < tags.size(); ++i) {
+        datas.push_back(tags[i].data);
+        std::vector<int> mv = tags[i].mv;
+        std::vector<uint32_t> refseq = get_kmer_ids(tags[i].seq, kmer_count, kmer_count / 2);
+        for (int t = 0; t < mv.size(); ++t) {
+          if (mv[t] >= 0 && mv[t] < refseq.size()) {
+            mv[t] = refseq[mv[t]];
+          }
         }
-        _hmm_solver.infer(datas, _data_dim, mvs, adj_lists);
-        for (int i = 0; i < mvs.size(); ++i) {
-            tags[i].mv = mvs[i];
-            const auto &path = mvs[i];
-
-            size_t s_count = 0;
-            size_t t_count = 0;
-            for (size_t j = 0; j < path.size(); ++j) {
-                if (j > 0 && path[j] == path[j - 1]) {
-                    continue;
-                }
-                if (_id_to_base.at(path[j]) == 'S') {
-                    ++s_count;
-                }
-                if (_id_to_base.at(path[j]) == 'T') {
-                    ++t_count;
-                }
-            }
-            std::cout << tags[i].uuid << "\tS: " << s_count << "\tT: " << t_count << std::endl;
+        mvs.push_back(mv);
+        if (method.sub_graph) {
+          refs.emplace_back(this->generateRefGraph(mv, method.start_fix));
+          adj_lists.push_back(generateRefBand(mv, beam, method));
         }
-        readsfile.save(fn_out, tags);
-        tags = readsfile.readChunk(batch);
-        return;
+      }
+      if (method.sub_graph) {
+        _hmm_solver.infer(refs, datas, _data_dim, mvs, adj_lists);
+      }
+      else {
+        _hmm_solver.infer(datas, _data_dim, mvs, beam);
+      }
+      for (int i = 0; i < mvs.size(); ++i) {
+        tags[i].mv = mvs[i];
+      }
+      readsfile.save(fn_out, tags);
+      tags = readsfile.readChunk(batch);
     }
 }
 

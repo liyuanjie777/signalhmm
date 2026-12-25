@@ -56,8 +56,7 @@ Real HMM::update(const HMMMethod &method) {
     return res;
 }
 
-void HMM::infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
-                const int beam_width) {
+void HMM::infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels, const int beam_width) {
 #pragma omp parallel for
     for (int i = 0; i < datas.size(); i++) {
         const int data_size = datas[i].size() / data_dim;
@@ -342,17 +341,17 @@ Real HMM::beam_search(const Real *data, int *label, const int n, const int m, co
     }
     return score;
 }
-void HMM::infer(const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
+void HMM::infer(std::vector<HMMModel> &hmmmodel, const std::vector<std::vector<Real>> &datas, const int data_dim, std::vector<std::vector<int>> &labels,
                 const std::vector<AdjList<int>> &bands) {
     labels.resize(datas.size());
 #pragma omp parallel for
     for (int i = 0; i < static_cast<int>(datas.size()); ++i) {
         labels[i].assign(bands[i].size(), -1);
-        viterbi(datas[i].data(), labels[i].data(), bands[i].size(), data_dim, bands[i]);
+        viterbi(&hmmmodel[i], datas[i].data(), labels[i].data(), bands[i].size(), data_dim, bands[i]);
     }
 }
 
-Real HMM::viterbi(const Real *data, int *label, int n, int m, const AdjList<int> &band) {
+Real HMM::viterbi(HMMModel* hmmmodel, const Real *data, int *label, int n, int m, const AdjList<int> &band) {
     std::vector<std::vector<BeamNode>> history(n);
     std::unordered_map<int, int> previous;
     for (int t = 0; t < n; ++t) {
@@ -361,17 +360,16 @@ Real HMM::viterbi(const Real *data, int *label, int n, int m, const AdjList<int>
             Real best = NEGINF;
             int parent = -1;
             if (t == 0) {
-                best = _hmm_model->initials.prob[state];
+                best = hmmmodel->initials.prob[state];
             } else {
-                const auto incoming = _hmm_model->transition.get_col(state);
+                const auto incoming = hmmmodel->transition.get_col(state);
                 for (int e = 0; e < incoming.size; ++e) {
                     auto it = previous.find(incoming.indices[e]);
                     if (it == previous.end())
                         continue;
                     const auto &node = history[t - 1][it->second];
                     const Real score = node.score + incoming.data[e];
-                    if (score > best || (std::isfinite(score) && score == best &&
-                                         (parent < 0 || node.state < history[t - 1][parent].state))) {
+                    if (score > best || (std::isfinite(score) && score == best && (parent < 0 || node.state < history[t - 1][parent].state))) {
                         best = score;
                         parent = it->second;
                     }
@@ -381,7 +379,7 @@ Real HMM::viterbi(const Real *data, int *label, int n, int m, const AdjList<int>
                 continue;
             }
             Real emission;
-            _hmm_model->emissions[state]->emission(data + static_cast<size_t>(t) * m, &emission, 1);
+            hmmmodel->emissions[state]->emission(data + static_cast<size_t>(t) * m, &emission, 1);
             if (std::isfinite(best + emission)) {
                 current.push_back({state, parent, best + emission});
             }
