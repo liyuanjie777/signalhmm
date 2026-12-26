@@ -299,33 +299,44 @@ std::vector<T> sliding_mean_std(const T* data, const int n, const int window) {
     return res;
 }
 
+
+
 inline std::vector<uint32_t> get_kmer_ids(
-    const std::vector<char> seq,
+    const std::vector<char>& seq,
     std::size_t k,
-    std::size_t pad_front = 0)
+    const std::string& alphabet,
+    std::size_t pad_front)
 {
   const std::size_t n = seq.size();
   std::vector<uint32_t> ids;
   ids.reserve(n);
   if (n == 0) return ids;
-  const uint32_t mask = (k == 16) ? 0xFFFFFFFFu : ((1u << (2 * k)) - 1u);
-  const std::size_t pad_back = k - 1 - pad_front;
-  auto encode = [](char c) -> uint32_t {
-    uint32_t b = (static_cast<unsigned char>(c) >> 1) & 3u;
-    return b ^ (b >> 1);
+  
+  const std::size_t base = alphabet.size();
+  std::array<uint32_t, 256> lut{};
+  for (std::size_t i = 0; i < base; ++i) {
+    lut[static_cast<unsigned char>(alphabet[i])] = static_cast<uint32_t>(i);
+  }
+  auto encode = [&](char c) -> uint32_t {
+    return lut[static_cast<unsigned char>(c)];
   };
-  uint32_t id = 0;
+  
+  uint64_t pow_high = 1;
+  for (std::size_t i = 1; i < k; ++i) pow_high *= base;
+  
+  const std::size_t pad_back = k - 1 - pad_front;
+  uint64_t id = 0;
   std::size_t i = 0;
   for (; i < pad_back; ++i) {
-    id = (id << 2) | encode(seq[i]);
+    id = (id % pow_high) * base + encode(seq[i]);
   }
   for (; i < n; ++i) {
-    id = ((id << 2) | encode(seq[i])) & mask;
-    ids.push_back(id);
+    id = (id % pow_high) * base + encode(seq[i]);
+    ids.push_back(static_cast<uint32_t>(id));
   }
   for (std::size_t p = 0; p < pad_back; ++p) {
-    id = (id << 2) & mask;
-    ids.push_back(id);
+    id = (id % pow_high) * base;
+    ids.push_back(static_cast<uint32_t>(id));
   }
   return ids;
 }

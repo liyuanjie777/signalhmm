@@ -59,11 +59,13 @@ void StepFitHMMGMM::loadModel(const std::string &fn_json) {
     _group_state = std::vector<std::vector<int>>(group_size);
     // build node
     _id_to_base.assign(_state_number, '\0');
+    _id_to_extend_id.assign(_state_number, 0);
     std::vector<EmissionModel *> emissions(_state_number);
     for (auto &j_node: data["nodes"]) {
         const int id = j_node["id"];
         std::string kmer = j_node["kmer"];
         _id_to_base[id] = kmer[kmer.size() / 2];
+        _id_to_extend_id[id] = j_node["state_id"];
         const int group_id = j_node["group_id"];
         _group_state[group_id].push_back(id);
         if (auto it = _kmer_map.find(kmer); it != _kmer_map.end()) {
@@ -149,7 +151,7 @@ void StepFitHMMGMM::train(const std::string &fn_data, const int batch, const int
             for (int i = 0; i < tags.size(); ++i) {
                 datas.push_back(tags[i].data);
                 std::vector<int> mv = tags[i].mv;
-                std::vector<uint32_t> refseq = get_kmer_ids(tags[i].seq, kmer_count, kmer_count / 2);
+                std::vector<uint32_t> refseq = get_kmer_ids(tags[i].seq, _kmer_count, _alphabeta, _kmer_count / 2);
                 for (int t = 0; t < mv.size(); ++t) {
                     if (mv[t] >= 0 && mv[t] < refseq.size()) {
                         mv[t] = refseq[mv[t]];
@@ -191,7 +193,7 @@ void StepFitHMMGMM::infer(const std::string &fn_data, const int batch, const HMM
       for (int i = 0; i < tags.size(); ++i) {
         datas.push_back(tags[i].data);
         std::vector<int> mv = tags[i].mv;
-        std::vector<uint32_t> refseq = get_kmer_ids(tags[i].seq, kmer_count, kmer_count / 2);
+        std::vector<uint32_t> refseq = get_kmer_ids(tags[i].seq, _kmer_count, _alphabeta, _kmer_count / 2);
         for (int t = 0; t < mv.size(); ++t) {
           if (mv[t] >= 0 && mv[t] < refseq.size()) {
             mv[t] = refseq[mv[t]];
@@ -205,12 +207,36 @@ void StepFitHMMGMM::infer(const std::string &fn_data, const int batch, const HMM
       }
       if (method.sub_graph) {
         _hmm_solver.infer(refs, datas, _data_dim, mvs, adj_lists);
+        for (int i = 0; i < mvs.size(); ++i) {
+          for (int j = 0; j < mvs[i].size(); ++j) {
+            int local_id = mvs[i][j];
+            if (local_id >= 0 && local_id < refs[i].parent_id.size()) {
+              mvs[i][j] = refs[i].parent_id[local_id];
+            }
+          }
+        }
       }
       else {
         _hmm_solver.infer(datas, _data_dim, mvs, beam);
       }
-      for (int i = 0; i < mvs.size(); ++i) {
-        tags[i].mv = mvs[i];
+      for (size_t i = 0; i < mvs.size(); ++i) {
+        std::vector<char> seq;
+        int prev_node = -1;
+        for (int &node_id : mvs[i]) {
+          if (node_id < 0 || node_id >= static_cast<int>(_id_to_base.size())) {
+            node_id = -1;
+            prev_node = -1;
+            continue;
+          }
+          if (node_id != prev_node && _id_to_extend_id[node_id] == 0) {
+            seq.push_back(_id_to_base[node_id]);
+          }
+          prev_node = node_id;
+          node_id = static_cast<int>(seq.size()) - 1;
+        }
+        
+        tags[i].mv = std::move(mvs[i]);
+        tags[i].seq = std::move(seq);
       }
       readsfile.save(fn_out, tags);
       tags = readsfile.readChunk(batch);

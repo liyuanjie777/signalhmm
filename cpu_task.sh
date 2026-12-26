@@ -21,7 +21,7 @@ stepfit \
 --batch-size 30 \
 --method et \
 --iter-max 10 \
---sampling-number 100 \
+--sampling-number 5 \
 --band 80
 
 
@@ -40,5 +40,5 @@ stepfit \
 
 ./build/fasthmm \
 viewbin \
-"/beegfs/prj/nanopore_4sU/results/20261006_SLAM-4sU-IVTs/dataset/hmm_control.bin" \
+"/beegfs/homes/yli/project/signalhmm/python/test.bin" \
 show 5

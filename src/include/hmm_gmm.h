@@ -26,6 +26,8 @@ private:
     HMMModel _hmm_model;
     std::unordered_map<std::string, EmissionModel *> _kmer_map;
     std::vector<char> _id_to_base;
+    std::vector<int> _id_to_extend_id;
     std::string _fn_src_json;
-    int kmer_count = 9;
+    int _kmer_count = 9;
+    std::string _alphabeta = "ACGT";
 };
